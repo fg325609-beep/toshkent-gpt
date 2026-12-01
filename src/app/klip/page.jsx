@@ -3,9 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
 import {
-  ArrowLeft,
   Upload,
   X,
   Link2,
@@ -22,7 +20,7 @@ import {
   Music,
   Plus,
 } from 'lucide-react';
-import GirihPattern from '@/components/GirihPattern';
+import { PageShell, PageHero } from '@/components/ui/kit';
 import { showToast } from '@/lib/toast';
 import { prepareAttachment } from '@/lib/upload';
 import { formatBytes, MAX_UPLOAD_BYTES } from '@/lib/upload-limits';
@@ -102,7 +100,7 @@ function ClipCard({ clip, index }) {
     } catch {}
   }
   return (
-    <div className="tg-rise overflow-hidden rounded-2xl border border-[var(--tg-border)] bg-[var(--tg-surface)]" style={{ animationDelay: `${index * 60}ms` }}>
+    <div className="tg-rise overflow-hidden tg-panel" style={{ animationDelay: `${index * 60}ms` }}>
       <div className="bg-black/40">
         <video src={clip.url} poster={clip.thumbnailUrl || undefined} controls preload="metadata" playsInline className="mx-auto max-h-[460px] w-full" />
       </div>
@@ -288,29 +286,17 @@ export default function KlipPage() {
   const failed = jobState?.state === 'error';
 
   return (
-    <div className="relative min-h-dvh bg-[var(--tg-bg)] text-[var(--tg-text-1)]">
-      <GirihPattern />
-
-      <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-[var(--tg-border)] bg-[var(--tg-bg)]/85 px-4 py-3 backdrop-blur sm:px-6">
-        <Link
-          href="/"
-          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-[var(--tg-border)] text-[var(--tg-text-2)] transition hover:border-[var(--tg-border-strong)] hover:bg-[var(--tg-hover)]"
-        >
-          <ArrowLeft size={17} />
-        </Link>
-        <div className="min-w-0">
-          <h1 className="flex items-center gap-2 text-base font-bold">
-            <Scissors size={16} className="text-[var(--tg-teal)]" />
-            Podkast → klip
-          </h1>
-          <p className="truncate text-[11px] text-[var(--tg-text-4)]">Uzun videodan hookʼli, subtitrli, tayyor kliplar</p>
-        </div>
-      </header>
-
-      <main className="relative z-10 mx-auto max-w-3xl px-4 py-6 sm:px-6">
+    <PageShell title="Podkast → klip" subtitle="Uzun videodan hookʼli, subtitrli, tayyor kliplar" back="/sozlamalar" width="md">
+      <PageHero
+        icon={Scissors}
+        tone="teal"
+        title="Podkastdan virusli kliplar"
+        text="AI eng kuchli momentlarni topadi, kesadi, pauzalarni olib tashlaydi, yuzga qarab 9:16 kadrlaydi va soʻzma-soʻz subtitr qoʻyadi."
+      />
+      <div>
         {!job && (
           <>
-            <div className="mb-5 flex gap-3 rounded-2xl border border-[var(--tg-border)] bg-[var(--tg-surface)] p-3.5">
+            <div className="mb-5 flex gap-3 tg-panel p-3.5">
               <Info size={18} className="mt-0.5 flex-shrink-0 text-[var(--tg-gold)]" />
               <p className="text-xs leading-relaxed text-[var(--tg-text-3)]">
                 Podkast yoki uzun videoni bering — AI eng kuchli momentlarni (hook) topadi, {maxLen >= 120 ? '2 daqiqagacha' : `${maxLen} soniyagacha`}{' '}
@@ -344,7 +330,7 @@ export default function KlipPage() {
 
             {mode === 'file' ? (
               file ? (
-                <div className="mb-4 flex items-center gap-3 rounded-2xl border border-[var(--tg-border)] bg-[var(--tg-surface)] p-3">
+                <div className="mb-4 flex items-center gap-3 tg-panel p-3">
                   <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-[var(--tg-teal)]/15 text-[var(--tg-teal)]">
                     {file.category === 'audio' ? <Music size={18} /> : <Film size={18} />}
                   </span>
@@ -399,7 +385,7 @@ export default function KlipPage() {
                   value={link}
                   onChange={(e) => setLink(e.target.value)}
                   placeholder="https://www.youtube.com/watch?v=…"
-                  className="w-full rounded-xl border border-[var(--tg-border)] bg-[var(--tg-surface)] px-3.5 py-2.5 text-sm text-[var(--tg-text-1)] placeholder-[var(--tg-text-4)] outline-none focus:border-[var(--tg-border-strong)]"
+                  className="w-full tg-panel px-3.5 py-2.5 text-sm text-[var(--tg-text-1)] placeholder-[var(--tg-text-4)] outline-none focus:border-[var(--tg-border-strong)]"
                 />
                 <p className="mt-1.5 text-[11px] text-[var(--tg-text-4)]">YouTube, Instagram, TikTok havolasi yoki toʼgʼridan-toʼgʼri .mp4/.mp3 havola.</p>
               </div>
@@ -501,7 +487,7 @@ export default function KlipPage() {
             </Field>
 
             <Field label="Brend / pul izohlari" hint="aytilganda ekranda chiqadi">
-              <div className="flex flex-wrap gap-1.5 rounded-xl border border-[var(--tg-border)] bg-[var(--tg-surface)] p-2">
+              <div className="flex flex-wrap gap-1.5 tg-panel p-2">
                 {brandTerms.map((t) => (
                   <span key={t} className="flex items-center gap-1 rounded-lg bg-[var(--tg-teal)]/12 px-2 py-1 text-xs text-[var(--tg-teal)]">
                     {t}
@@ -535,7 +521,7 @@ export default function KlipPage() {
                 onChange={(e) => setInstructions(e.target.value)}
                 rows={2}
                 placeholder="Masalan: franshiza va pul haqidagi momentlarni ol, hazil joylarni ham qo'sh, mehmonning gaplari ustuvor"
-                className="w-full resize-none rounded-xl border border-[var(--tg-border)] bg-[var(--tg-surface)] px-3.5 py-2.5 text-sm text-[var(--tg-text-1)] placeholder-[var(--tg-text-4)] outline-none focus:border-[var(--tg-border-strong)]"
+                className="w-full resize-none tg-panel px-3.5 py-2.5 text-sm text-[var(--tg-text-1)] placeholder-[var(--tg-text-4)] outline-none focus:border-[var(--tg-border-strong)]"
               />
             </Field>
 
@@ -554,7 +540,7 @@ export default function KlipPage() {
         {job && (
           <div className="tg-fade-in">
             {!done && !failed && (
-              <div className="rounded-2xl border border-[var(--tg-border)] bg-[var(--tg-surface)] p-5">
+              <div className="tg-panel p-5">
                 <div className="mb-3 flex items-center gap-3">
                   <Loader2 size={22} className="animate-spin text-[var(--tg-gold)]" />
                   <div className="min-w-0 flex-1">
@@ -613,7 +599,7 @@ export default function KlipPage() {
                   </div>
                 )}
                 {jobState.transcript_preview && (
-                  <details className="mt-5 rounded-2xl border border-[var(--tg-border)] bg-[var(--tg-surface)] p-4">
+                  <details className="mt-5 tg-panel p-4">
                     <summary className="cursor-pointer text-xs font-medium text-[var(--tg-text-2)]">Transkript (boshlanishi)</summary>
                     <p className="mt-2 whitespace-pre-wrap text-[12.5px] leading-relaxed text-[var(--tg-text-3)]">{jobState.transcript_preview}</p>
                   </details>
@@ -622,7 +608,7 @@ export default function KlipPage() {
             )}
           </div>
         )}
-      </main>
-    </div>
+      </div>
+    </PageShell>
   );
 }

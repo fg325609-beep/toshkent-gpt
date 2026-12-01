@@ -1,7 +1,7 @@
 import { GoogleGenAI } from '@google/genai';
 import { extractText, getDocumentProxy } from 'unpdf';
 import { getRedis } from '../../_lib/redis';
-import { getUserState, resolveEffectivePlan, getUsageWindow, recordUsage, saveUserState } from '../../_lib/user-plan';
+import { getUserState, resolveEffectivePlan, getUsageWindow, incrementUsage } from '../../_lib/user-plan';
 import { getUserProfile, mergeUserProfile } from '../../_lib/user-profile';
 import { touchUser } from '../../_lib/admin';
 import {
@@ -321,9 +321,9 @@ export async function POST(req) {
   const ai = new GoogleGenAI({ apiKey: API_KEY });
   const MODEL = plan ? modelForPlan(plan) : DEFAULT_MODEL;
 
+  // v2.5.0: faqat sanoq yoziladi (eng so'nggi holat ustiga) — to'lov/tarif o'zgarishi o'chib ketmaydi.
   function applyUsage() {
-    recordUsage(userState, usageCooldownHours);
-    saveUserState(email, userState).catch((err) => console.error('Limit saqlashda xato:', err));
+    return incrementUsage(email, usageCooldownHours).catch((err) => console.error('Limit saqlashda xato:', err));
   }
 
   // --- "/klip <havola>" — podkast → klip (worker'da, tayyor bo'lgach shu chatga keladi) ---
@@ -372,7 +372,7 @@ export async function POST(req) {
       const data = await res.json().catch(() => null);
       if (!res.ok || data?.error || !data?.requestId) throw new Error(data?.error || 'worker javob bermadi');
       await redis.set(`tg:clipjob:${data.requestId}`, JSON.stringify({ chatId, email }), { ex: 60 * 60 * 24 });
-      applyUsage();
+      await applyUsage();
       recordEvent({ channel: 'telegram', kind: 'klip', email, ok: true, ms: Date.now() - startedAt });
       await sendTelegramMessage(
         chatId,
@@ -397,7 +397,7 @@ export async function POST(req) {
       const speechText = await polishForSpeech(ai, rawSpeech.slice(0, 3000));
       const mp3 = await generateSpeechMp3(ai, speechText);
       await sendTelegramAudio(chatId, Buffer.from(mp3, 'base64'), 'toshkentgpt-ovoz.mp3', speechText.slice(0, 900));
-      applyUsage();
+      await applyUsage();
       recordEvent({ channel: 'telegram', kind: 'ovoz', email, ok: true, ms: Date.now() - startedAt });
     } catch (error) {
       console.error('Telegram /ovoz xatosi:', error);
@@ -426,7 +426,7 @@ export async function POST(req) {
       });
       const buffer = result.arrayBuffer ? Buffer.from(result.arrayBuffer) : Buffer.from(result.base64, 'base64');
       await sendTelegramPhoto(chatId, buffer, 'Mana, tayyor! 🖼️');
-      applyUsage();
+      await applyUsage();
       recordEvent({ channel: 'telegram', kind: 'rasm', email, ok: true, ms: Date.now() - startedAt });
     } catch (error) {
       console.error('Telegram rasm yaratishda xato:', error);
@@ -461,7 +461,7 @@ export async function POST(req) {
         answer = `(Internet qidiruvi hozir mavjud emas — o'z bilimim asosida javob beryapman.)\n\n${plain}`;
       }
       await sendTelegramMessage(chatId, answer);
-      applyUsage();
+      await applyUsage();
       recordEvent({ channel: 'telegram', kind: 'qidir', email, ok: true, ms: Date.now() - startedAt, model: MODEL });
     } catch (error) {
       console.error('Telegram qidiruvda xato:', error);
@@ -486,7 +486,7 @@ export async function POST(req) {
       } else {
         await sendTelegramMessage(chatId, finalText || 'Bajarildi.');
       }
-      applyUsage();
+      await applyUsage();
       recordEvent({ channel: 'telegram', kind: 'kod', email, ok: true, ms: Date.now() - startedAt, model: MODEL });
     } catch (error) {
       console.error('Telegram kod ishga tushirishda xato:', error);
@@ -504,7 +504,7 @@ export async function POST(req) {
       await sendTelegramChatAction(chatId, 'upload_document');
       const { base64, filename, title, slideCount } = await withRetry((m) => generatePresentation(ai, m, topic), { model: MODEL });
       await sendTelegramDocument(chatId, Buffer.from(base64, 'base64'), filename, `Mana, tayyor! 📊 "${title}" — ${slideCount} slayd.`);
-      applyUsage();
+      await applyUsage();
       recordEvent({ channel: 'telegram', kind: 'prezentatsiya', email, ok: true, ms: Date.now() - startedAt, model: MODEL });
     } catch (error) {
       console.error('Telegram prezentatsiya yaratishda xato:', error);
@@ -633,7 +633,7 @@ export async function POST(req) {
 
     // Davom-savollar — Telegram'da pastki tugmalar sifatida chiqadi.
     await sendTelegramMessage(chatId, cleanText, { buttons: settings?.features?.followups === false ? [] : followups });
-    applyUsage();
+    await applyUsage();
     recordEvent({ channel: 'telegram', kind: 'chat', email, ok: true, ms: Date.now() - startedAt, model: MODEL });
   } catch (error) {
     console.error('Telegram chat xatosi:', error);

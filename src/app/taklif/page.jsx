@@ -1,28 +1,33 @@
 'use client';
- 
+
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
-import { ArrowLeft, Copy, Check, Send, Gift, Loader2, Users } from 'lucide-react';
-import GirihPattern from '@/components/GirihPattern';
- 
+import { Copy, Check, Send, Gift, Users, Share2, UserPlus, Sparkles } from 'lucide-react';
+import { PageShell, Card, Button, InlineLoader, EmptyState } from '@/components/ui/kit';
+
 // ============================================================
-// "Do'stlarni taklif qilish" — har bir foydalanuvchining shaxsiy taklif
-// havolasi, uni ulashish tugmalari, va nechta do'st taklif qilgani.
+// "Do'stlarni taklif qilish" — shaxsiy taklif havolasi, ulashish
+// tugmalari va taklif qilingan do'stlar soni (v2.5.0 — yangi dizayn).
 // ============================================================
+const STEPS = [
+  { icon: Share2, title: 'Havolani ulashing', text: 'Telegram yoki istalgan joyga yuboring' },
+  { icon: UserPlus, title: 'Doʻstingiz kiradi', text: 'Google orqali roʻyxatdan oʻtadi' },
+  { icon: Sparkles, title: 'Ikkalangizga Pro', text: '2 kunlik Pro tarif — bepul' },
+];
+
 export default function TaklifPage() {
   const { status } = useSession();
   const router = useRouter();
- 
+
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
- 
+
   useEffect(() => {
     if (status === 'unauthenticated') router.replace('/');
   }, [status, router]);
- 
+
   useEffect(() => {
     if (status !== 'authenticated') return;
     fetch('/api/referral')
@@ -31,7 +36,7 @@ export default function TaklifPage() {
       .catch(() => setData(null))
       .finally(() => setLoading(false));
   }, [status]);
- 
+
   async function copyLink() {
     if (!data?.link) return;
     try {
@@ -49,89 +54,94 @@ export default function TaklifPage() {
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   }
- 
+
+  const shareText = 'ToshkentGPT — koʻcha tilida gaplashadigan AI yordamchi. Mening havolam orqali kirsang, ikkalamiz ham bonus olamiz! 🎁';
+
   function shareToTelegram() {
     if (!data?.link) return;
-    const text = "ToshkentGPT — koʻcha tilida gaplashadigan AI yordamchi. Mening havolam orqali kirsang, ikkalamiz ham bonus olamiz! 🎁";
-    window.open(`https://t.me/share/url?url=${encodeURIComponent(data.link)}&text=${encodeURIComponent(text)}`, '_blank');
+    window.open(`https://t.me/share/url?url=${encodeURIComponent(data.link)}&text=${encodeURIComponent(shareText)}`, '_blank');
   }
- 
+
+  function shareNative() {
+    if (!data?.link) return;
+    if (navigator.share) navigator.share({ title: 'ToshkentGPT', text: shareText, url: data.link }).catch(() => {});
+    else copyLink();
+  }
+
   if (status !== 'authenticated') return null;
- 
+
   return (
-    <div className="relative min-h-dvh bg-[var(--tg-bg)] text-[var(--tg-text-1)]">
-      <GirihPattern />
- 
-      <header className="relative z-10 flex items-center gap-3 border-b border-[var(--tg-border)] bg-[var(--tg-bg)]/90 px-4 py-3 backdrop-blur sm:px-6">
-        <Link
-          href="/"
-          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-[var(--tg-border)] text-[var(--tg-text-2)] transition hover:border-[var(--tg-border-strong)] hover:bg-[var(--tg-hover)]"
-        >
-          <ArrowLeft size={17} />
-        </Link>
-        <h1 className="text-base font-bold">Doʻstlarni taklif qiling</h1>
-      </header>
- 
-      <main className="relative z-10 mx-auto max-w-sm px-4 py-8 sm:px-6">
-        {loading && (
-          <div className="flex items-center gap-2 text-sm text-[var(--tg-text-3)]">
-            <Loader2 size={16} className="animate-spin" /> Yuklanmoqda...
-          </div>
-        )}
- 
-        {!loading && !data?.link && (
-          <p className="text-sm text-red-400">Havolani yuklab boʻlmadi. Birozdan keyin qayta urinib koʻring.</p>
-        )}
- 
-        {!loading && data?.link && (
-          <>
-            <div className="mb-6 flex flex-col items-center rounded-2xl border border-[var(--tg-border)] bg-[var(--tg-surface)] p-6 text-center">
-              <div
-                className="mb-3 flex h-12 w-12 items-center justify-center rounded-full"
-                style={{ background: 'linear-gradient(135deg, #E4A93B, #2F9E96)' }}
-              >
-                <Gift size={22} className="text-[#0D0F14]" />
-              </div>
-              <h2 className="text-sm font-bold">Ikkalangiz ham bonus olasiz!</h2>
-              <p className="mt-1 text-xs leading-relaxed text-[var(--tg-text-3)]">
-                Havolangiz orqali doʻstingiz roʻyxatdan oʻtsa, ikkalangiz ham <b>2 kunlik Pro tarif</b> (kuniga 60
-                xabar) sovgʻa olasiz — bepul.
-              </p>
-            </div>
- 
-            <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-[var(--tg-text-4)]">
-              Sizning shaxsiy havolangiz
+    <PageShell title="Doʻstlarni taklif qilish" subtitle="Ulashing va bonus oling" back="/sozlamalar" width="sm">
+      {loading && <InlineLoader />}
+
+      {!loading && !data?.link && (
+        <EmptyState icon={Gift} title="Havolani yuklab boʻlmadi" text="Birozdan keyin qayta urinib koʻring." />
+      )}
+
+      {!loading && data?.link && (
+        <>
+          <Card accent className="relative overflow-hidden px-6 py-8 text-center">
+            <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-[rgba(228,169,59,0.18)] blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-12 -left-8 h-40 w-40 rounded-full bg-[rgba(47,158,150,0.18)] blur-3xl" />
+            <span className="tg-hero-icon tg-chip tg-chip-gold mx-auto mb-4 h-16 w-16 rounded-2xl">
+              <Gift size={28} />
+            </span>
+            <h2 className="text-[22px] font-bold leading-tight">
+              <span className="tg-gradient-text">Ikkalangiz ham bonus olasiz!</span>
+            </h2>
+            <p className="mx-auto mt-2 max-w-sm text-[14px] leading-relaxed text-[var(--tg-text-3)]">
+              Havolangiz orqali doʻstingiz roʻyxatdan oʻtsa, ikkalangiz ham <b className="text-[var(--tg-text-1)]">2 kunlik Pro tarif</b> (kuniga 60
+              xabar) sovgʻa olasiz.
             </p>
-            <div className="mb-3 flex items-center gap-2 rounded-xl border border-[var(--tg-border)] bg-[var(--tg-surface)] p-2 pl-3">
-              <span className="min-w-0 flex-1 truncate text-xs text-[var(--tg-text-2)]">{data.link}</span>
-              <button
-                onClick={copyLink}
-                className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-[var(--tg-hover)] text-[var(--tg-text-2)] transition hover:text-[var(--tg-text-1)]"
-              >
-                {copied ? <Check size={14} className="text-[#2F9E96]" /> : <Copy size={14} />}
+          </Card>
+
+          <div className="grid grid-cols-3 gap-2">
+            {STEPS.map((s, i) => (
+              <Card key={s.title} className="flex flex-col items-center px-2 py-4 text-center">
+                <span className="tg-chip tg-chip-teal mb-2 h-9 w-9">
+                  <s.icon size={17} />
+                </span>
+                <p className="text-[12.5px] font-semibold leading-tight">
+                  {i + 1}. {s.title}
+                </p>
+                <p className="mt-1 text-[11px] leading-snug text-[var(--tg-text-3)]">{s.text}</p>
+              </Card>
+            ))}
+          </div>
+
+          <Card className="space-y-3 p-4">
+            <p className="text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[var(--tg-text-4)]">Sizning shaxsiy havolangiz</p>
+            <div className="flex items-center gap-2 rounded-xl border border-[var(--tg-border)] bg-[var(--tg-hover)] p-1.5 pl-3">
+              <span className="min-w-0 flex-1 truncate font-mono text-[12.5px] text-[var(--tg-text-2)]">{data.link}</span>
+              <button onClick={copyLink} className="tg-btn tg-btn-secondary h-9 px-3 text-[12.5px]">
+                {copied ? <Check size={14} className="text-[var(--tg-teal)]" /> : <Copy size={14} />}
+                <span>{copied ? 'Nusxalandi' : 'Nusxalash'}</span>
               </button>
             </div>
- 
-            <button
-              onClick={shareToTelegram}
-              className="mb-6 flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold text-[#0D0F14] transition hover:opacity-90"
-              style={{ background: 'linear-gradient(135deg, #E4A93B, #2F9E96)' }}
-            >
-              <Send size={15} />
-              Telegram orqali ulashish
-            </button>
- 
-            <div className="flex items-center justify-between rounded-xl border border-[var(--tg-border)] bg-[var(--tg-surface)] px-4 py-3">
-              <div className="flex items-center gap-2 text-xs text-[var(--tg-text-2)]">
-                <Users size={14} />
-                Taklif qilingan doʻstlar
-              </div>
-              <span className="text-lg font-bold text-[#E4A93B]">{data.count}</span>
+            <div className="grid grid-cols-2 gap-2">
+              <Button icon={Send} onClick={shareToTelegram}>
+                Telegram
+              </Button>
+              <Button variant="secondary" icon={Share2} onClick={shareNative}>
+                Boshqa joyga
+              </Button>
             </div>
-          </>
-        )}
-      </main>
-    </div>
+          </Card>
+
+          <Card className="flex items-center justify-between p-4">
+            <div className="flex items-center gap-3">
+              <span className="tg-chip tg-chip-violet h-10 w-10 rounded-xl">
+                <Users size={18} />
+              </span>
+              <div>
+                <p className="text-[14px] font-semibold">Taklif qilingan doʻstlar</p>
+                <p className="text-[12px] text-[var(--tg-text-3)]">Har biri uchun bonus</p>
+              </div>
+            </div>
+            <span className="tg-gradient-text text-[30px] font-extrabold">{data.count ?? 0}</span>
+          </Card>
+        </>
+      )}
+    </PageShell>
   );
 }
- 

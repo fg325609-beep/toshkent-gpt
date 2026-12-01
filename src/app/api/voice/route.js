@@ -1,6 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import { auth } from '@/auth';
-import { getUserState, resolveEffectivePlan, getUsageWindow, recordUsage, saveUserState } from '../_lib/user-plan';
+import { getUserState, resolveEffectivePlan, getUsageWindow, recordUsage, incrementUsage } from '../_lib/user-plan';
 import { getUserProfile } from '../_lib/user-profile';
 import { buildSystemInstruction, withRetry, DEFAULT_MODEL } from '../_lib/ai-generation';
 import { generateSpeechMp3 } from '../_lib/tts';
@@ -192,9 +192,12 @@ export async function POST(req) {
     // Limitni faqat haqiqiy javob bo'lganda sarflaymiz.
     let planPayload = null;
     if (plan && typeof usageLimit === 'number') {
-      recordUsage(userState, cooldownHours);
-      saveUserState(email, userState).catch((err) => console.error('Limit saqlashda xato:', err));
-      const win = getUsageWindow(userState, cooldownHours);
+      // Faqat sanoq yoziladi (eng so'nggi holat ustiga) — tarif o'zgarishi o'chib ketmaydi.
+      const fresh = await incrementUsage(email, cooldownHours).catch((err) => {
+        console.error('Limit saqlashda xato:', err);
+        return recordUsage(userState, cooldownHours);
+      });
+      const win = getUsageWindow(fresh, cooldownHours);
       planPayload = {
         id: plan.id,
         name: plan.name,

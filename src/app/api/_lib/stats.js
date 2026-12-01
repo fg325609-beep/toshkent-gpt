@@ -27,7 +27,7 @@ const ERRORS_KEY = 'tg:errors';
 const ERRORS_MAX = 200;
 
 export const EVENT_CHANNELS = ['web', 'telegram', 'voice', 'klip'];
-export const EVENT_KINDS = ['chat', 'rasm', 'qidir', 'kod', 'prezentatsiya', 'klip', 'video', 'tts', 'stt', 'upload'];
+export const EVENT_KINDS = ['chat', 'rasm', 'qidir', 'kod', 'prezentatsiya', 'klip', 'video', 'tts', 'stt', 'upload', 'ovoz', 'payment'];
 
 /** YYYY-MM-DD (UTC). */
 function dayKey(date = new Date()) {

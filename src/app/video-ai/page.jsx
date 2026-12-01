@@ -3,9 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
-import { ArrowLeft, Upload, Sparkles, Loader2, Download, X, Info } from 'lucide-react';
-import GirihPattern from '@/components/GirihPattern';
+import { Sparkles, Download, X, Wand2, ImagePlus, Crown } from 'lucide-react';
+import { PageShell, PageHero, Card, Button, Field, Segmented, Badge } from '@/components/ui/kit';
 import { fileToDataUrl } from '@/lib/files';
 import { showToast } from '@/lib/toast';
  
@@ -110,107 +109,75 @@ export default function VideoAiPage() {
   if (status !== 'authenticated') return null;
  
   return (
-    <div className="relative min-h-dvh bg-[var(--tg-bg)] text-[var(--tg-text-1)]">
-      <GirihPattern />
- 
-      <header className="relative z-10 flex items-center gap-3 border-b border-[var(--tg-border)] bg-[var(--tg-bg)]/90 px-4 py-3 backdrop-blur sm:px-6">
-        <Link
-          href="/"
-          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-[var(--tg-border)] text-[var(--tg-text-2)] transition hover:border-[var(--tg-border-strong)] hover:bg-[var(--tg-hover)]"
-        >
-          <ArrowLeft size={17} />
-        </Link>
-        <h1 className="text-base font-bold">AI video</h1>
-      </header>
- 
-      <main className="relative z-10 mx-auto max-w-lg px-4 py-6 sm:px-6">
-        <div className="mb-5 flex gap-3 rounded-xl border border-[var(--tg-border)] bg-[var(--tg-surface)] p-3">
-          <Info size={18} className="mt-0.5 flex-shrink-0 text-[#E4A93B]" />
-          <p className="text-xs leading-relaxed text-[var(--tg-text-3)]">
-            Suratni yuklang va nima harakat boʻlishini yozing — AI uni jonlantiradi. Bu funksiya faqat{' '}
-            <b>Max</b> va <b>Pro Max</b> tariflarida ishlaydi.
-          </p>
+    <PageShell title="AI video" subtitle="Suratni jonlantirish" back="/sozlamalar" width="sm">
+      <PageHero icon={Wand2} tone="rose" title="Suratni jonlantiring" text="Suratni yuklang va qanday harakat boʻlishini yozing — AI uni qisqa videoga aylantiradi.">
+        <div className="mt-2 flex items-center gap-2">
+          <Badge tone="gold">
+            <Crown size={11} /> Max va Pro Max
+          </Badge>
         </div>
- 
+      </PageHero>
+
+      <Card className="space-y-5 p-5">
         {image ? (
-          <div className="relative mb-4 overflow-hidden rounded-xl border border-[var(--tg-border)]">
-            <img src={image.dataUrl} alt="" className="max-h-72 w-full object-contain bg-black/20" />
+          <div className="relative overflow-hidden rounded-2xl border border-[var(--tg-border)] bg-black/20">
+            <img src={image.dataUrl} alt="" className="max-h-80 w-full object-contain" />
             <button
               onClick={() => setImage(null)}
-              className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-lg bg-black/60 text-white transition hover:bg-red-500"
+              aria-label="Suratni olib tashlash"
+              className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-lg bg-black/60 text-white transition hover:bg-red-500"
             >
-              <X size={14} />
+              <X size={15} />
             </button>
           </div>
         ) : (
-          <label className="mb-4 flex cursor-pointer items-center gap-2.5 rounded-xl border border-dashed border-[var(--tg-border)] bg-[var(--tg-surface)] px-3.5 py-5 text-sm text-[var(--tg-text-2)] transition hover:border-[var(--tg-border-strong)]">
-            <Upload size={16} className="flex-shrink-0 text-[#E4A93B]" />
-            <span>Suratni tanlang (6 MB gacha)</span>
+          <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--tg-border-strong)] bg-[var(--tg-hover)] px-4 py-10 text-center transition hover:border-[var(--tg-gold)]">
+            <span className="tg-chip tg-chip-rose h-12 w-12 rounded-2xl">
+              <ImagePlus size={22} />
+            </span>
+            <span className="text-[14px] font-medium">Suratni tanlang</span>
+            <span className="text-[12px] text-[var(--tg-text-3)]">6 MB gacha</span>
             <input type="file" accept="image/*" onChange={pickImage} className="hidden" />
           </label>
         )}
- 
-        <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-wide text-[var(--tg-text-4)]">
-          Qanday harakat boʻlsin?
-        </label>
-        <textarea
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          rows={2}
-          placeholder="Masalan: kamera sekin yaqinlashadi, shamol sochlarini uchiradi"
-          className="mb-4 w-full resize-none rounded-xl border border-[var(--tg-border)] bg-[var(--tg-surface)] px-3.5 py-2.5 text-sm text-[var(--tg-text-1)] placeholder-[var(--tg-text-4)] outline-none focus:border-[var(--tg-border-strong)]"
-        />
- 
-        <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-wide text-[var(--tg-text-4)]">
-          Davomiyligi
-        </label>
-        <div className="mb-5 flex gap-2">
-          {['5', '10'].map((d) => (
-            <button
-              key={d}
-              onClick={() => setDuration(d)}
-              className={`flex-1 rounded-xl border py-2 text-xs font-medium transition ${
-                duration === d
-                  ? 'border-[#2F9E96] bg-[#2F9E96]/10 text-[#2F9E96]'
-                  : 'border-[var(--tg-border)] text-[var(--tg-text-2)] hover:bg-[var(--tg-hover)]'
-              }`}
-            >
-              {d} soniya
-            </button>
-          ))}
-        </div>
- 
-        <button
-          onClick={generate}
-          disabled={busy || !image}
-          className="flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold text-[#0D0F14] transition hover:opacity-90 disabled:opacity-40"
-          style={{ background: 'linear-gradient(135deg, #E4A93B, #2F9E96)' }}
-        >
-          {busy ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
-          {busy ? 'Yaratilmoqda...' : 'Video yasash'}
-        </button>
- 
-        {busy && stage && (
-          <p className="mt-3 text-center text-xs text-[var(--tg-text-3)]">
-            {stage} — sahifani yopmang
-          </p>
-        )}
- 
-        {videoUrl && !busy && (
-          <div className="mt-6">
-            <video src={videoUrl} controls className="mb-3 w-full rounded-xl border border-[var(--tg-border)]" />
-            <a
-              href={videoUrl}
-              download="toshkentgpt-ai-video.mp4"
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--tg-border)] py-2.5 text-sm font-medium text-[var(--tg-text-1)] transition hover:bg-[var(--tg-hover)]"
-            >
-              <Download size={15} />
-              Yuklab olish
-            </a>
-          </div>
-        )}
-      </main>
-    </div>
+
+        <Field label="Qanday harakat boʻlsin?">
+          <textarea
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            rows={3}
+            placeholder="Masalan: kamera sekin yaqinlashadi, shamol sochlarini uchiradi"
+            className="tg-input resize-none"
+          />
+        </Field>
+
+        <Field label="Davomiyligi">
+          <Segmented
+            ariaLabel="Davomiyligi"
+            value={duration}
+            onChange={setDuration}
+            options={[
+              { value: '5', label: '5 soniya' },
+              { value: '10', label: '10 soniya' },
+            ]}
+          />
+        </Field>
+
+        <Button icon={Sparkles} loading={busy} onClick={generate} disabled={!image} full size="lg">
+          {busy ? 'Yaratilmoqda…' : 'Video yasash'}
+        </Button>
+        {busy && stage && <p className="text-center text-[12.5px] text-[var(--tg-text-3)]">{stage} — sahifani yopmang</p>}
+      </Card>
+
+      {videoUrl && !busy && (
+        <Card accent className="space-y-3 p-4">
+          <video src={videoUrl} controls className="w-full rounded-xl" />
+          <a href={videoUrl} download="toshkentgpt-ai-video.mp4" className="tg-btn tg-btn-secondary h-11 w-full text-[14px]">
+            <Download size={16} />
+            <span>Yuklab olish</span>
+          </a>
+        </Card>
+      )}
+    </PageShell>
   );
 }
- 

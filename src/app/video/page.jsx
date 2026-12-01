@@ -3,9 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
-import { ArrowLeft, Upload, X, Film, Loader2, Download, Music } from 'lucide-react';
-import GirihPattern from '@/components/GirihPattern';
+import { Upload, X, Film, Download, Music, ImagePlus } from 'lucide-react';
+import { PageShell, PageHero, Card, Button, Field } from '@/components/ui/kit';
 import { showToast } from '@/lib/toast';
  
 // ============================================================
@@ -212,67 +211,60 @@ export default function VideoPage() {
   const totalDuration = (images.length * seconds).toFixed(1);
  
   return (
-    <div className="relative min-h-dvh bg-[var(--tg-bg)] text-[var(--tg-text-1)]">
-      <GirihPattern />
- 
-      <header className="relative z-10 flex items-center gap-3 border-b border-[var(--tg-border)] bg-[var(--tg-bg)]/90 px-4 py-3 backdrop-blur sm:px-6">
-        <Link
-          href="/"
-          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-[var(--tg-border)] text-[var(--tg-text-2)] transition hover:border-[var(--tg-border-strong)] hover:bg-[var(--tg-hover)]"
-        >
-          <ArrowLeft size={17} />
-        </Link>
-        <h1 className="text-base font-bold">Rasmlardan video</h1>
-      </header>
- 
-      <main className="relative z-10 mx-auto max-w-lg px-4 py-6 sm:px-6">
-        <div className="mb-5 flex gap-3 rounded-xl border border-[var(--tg-border)] bg-[var(--tg-surface)] p-3">
-          <Film size={18} className="mt-0.5 flex-shrink-0 text-[#2F9E96]" />
-          <p className="text-xs leading-relaxed text-[var(--tg-text-3)]">
-            Rasmlaringizni yuklang — ular musiqa va silliq oʻtish effektlari bilan tayyor videoga aylanadi.
-            Hammasi shu qurilmangizda bajariladi, rasmlaringiz hech qayerga yuborilmaydi.
-          </p>
-        </div>
- 
-        <label className="mb-4 flex cursor-pointer items-center gap-2.5 rounded-xl border border-dashed border-[var(--tg-border)] bg-[var(--tg-surface)] px-3.5 py-4 text-sm text-[var(--tg-text-2)] transition hover:border-[var(--tg-border-strong)]">
-          <Upload size={16} className="flex-shrink-0 text-[#E4A93B]" />
-          <span>Rasmlarni tanlang (bir nechta boʻlishi mumkin)</span>
+    <PageShell title="Rasmlardan video" subtitle="Musiqa va silliq oʻtishlar bilan" back="/sozlamalar" width="sm">
+      <PageHero
+        icon={Film}
+        tone="violet"
+        title="Rasmlaringizni videoga aylantiring"
+        text="Rasmlarni yuklang — ular musiqa va silliq oʻtish effektlari bilan tayyor videoga aylanadi. Hammasi shu qurilmada bajariladi, rasmlar hech qayerga yuborilmaydi."
+      />
+
+      <Card className="space-y-5 p-5">
+        <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--tg-border-strong)] bg-[var(--tg-hover)] px-4 py-8 text-center transition hover:border-[var(--tg-gold)]">
+          <span className="tg-chip tg-chip-gold h-12 w-12 rounded-2xl">
+            <ImagePlus size={22} />
+          </span>
+          <span className="text-[14px] font-medium">Rasmlarni tanlang</span>
+          <span className="text-[12px] text-[var(--tg-text-3)]">Bir nechtasini birdan tanlash mumkin</span>
           <input type="file" accept="image/*" multiple onChange={handleFiles} className="hidden" />
         </label>
- 
+
         {images.length > 0 && (
-          <div className="mb-4 grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-4 gap-2 sm:grid-cols-5">
             {images.map((it, i) => (
-              <div key={it.id} className="relative aspect-square overflow-hidden rounded-lg border border-[var(--tg-border)]">
+              <div key={it.id} className="group relative aspect-square overflow-hidden rounded-xl border border-[var(--tg-border)]">
                 <img src={it.url} alt="" className="h-full w-full object-cover" />
-                <span className="absolute left-1 top-1 rounded bg-black/60 px-1 text-[10px] text-white">{i + 1}</span>
+                <span className="absolute left-1 top-1 rounded-md bg-black/60 px-1.5 text-[10px] font-semibold text-white">{i + 1}</span>
                 <button
                   onClick={() => removeImage(it.id)}
-                  className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded bg-black/60 text-white transition hover:bg-red-500"
+                  aria-label="Olib tashlash"
+                  className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-md bg-black/60 text-white transition hover:bg-red-500"
                 >
-                  <X size={11} />
+                  <X size={12} />
                 </button>
               </div>
             ))}
           </div>
         )}
- 
-        <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-wide text-[var(--tg-text-4)]">
-          Har bir rasm necha soniya: {seconds}s (jami ~{totalDuration}s)
-        </label>
-        <input
-          type="range"
-          min="1"
-          max="5"
-          step="0.5"
-          value={seconds}
-          onChange={(e) => setSeconds(Number(e.target.value))}
-          className="mb-4 w-full"
-        />
- 
-        <label className="mb-5 flex cursor-pointer items-center gap-2.5 rounded-xl border border-[var(--tg-border)] bg-[var(--tg-surface)] px-3.5 py-3 text-sm text-[var(--tg-text-2)] transition hover:border-[var(--tg-border-strong)]">
-          <Music size={16} className="flex-shrink-0 text-[#E4A93B]" />
-          <span className="min-w-0 flex-1 truncate">{audioFile ? audioFile.name : 'Musiqa qoʻshish (ixtiyoriy)'}</span>
+
+        <Field label={`Har bir rasm: ${seconds} s · jami ~${totalDuration} s`}>
+          <input
+            type="range"
+            min="1"
+            max="5"
+            step="0.5"
+            value={seconds}
+            onChange={(e) => setSeconds(Number(e.target.value))}
+            className="w-full accent-[#E4A93B]"
+          />
+        </Field>
+
+        <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-[var(--tg-border)] bg-[var(--tg-surface)] px-4 py-3 transition hover:border-[var(--tg-border-strong)]">
+          <span className="tg-chip tg-chip-rose h-9 w-9">
+            <Music size={17} />
+          </span>
+          <span className="min-w-0 flex-1 truncate text-[14px] text-[var(--tg-text-2)]">{audioFile ? audioFile.name : 'Musiqa qoʻshish (ixtiyoriy)'}</span>
+          <Upload size={15} className="text-[var(--tg-text-4)]" />
           <input
             type="file"
             accept="audio/*"
@@ -284,55 +276,40 @@ export default function VideoPage() {
             className="hidden"
           />
         </label>
- 
+
         {rendering ? (
-          <>
-            <div className="mb-2 h-1.5 overflow-hidden rounded-full bg-[var(--tg-border)]">
-              <div
-                className="h-full rounded-full transition-all"
-                style={{ width: `${progress}%`, background: 'linear-gradient(90deg, #E4A93B, #2F9E96)' }}
-              />
+          <div className="space-y-3">
+            <div className="tg-progress">
+              <span style={{ width: `${progress}%` }} />
             </div>
-            <p className="mb-3 text-center text-xs text-[var(--tg-text-3)]">
-              Yaratilmoqda... {progress}% — sahifani yopmang
-            </p>
-            <button
+            <p className="text-center text-[12.5px] text-[var(--tg-text-3)]">Yaratilmoqda… {progress}% — sahifani yopmang</p>
+            <Button
+              variant="danger"
+              full
               onClick={() => {
                 cancelRef.current = true;
               }}
-              className="w-full rounded-xl border border-red-500/30 py-2.5 text-sm font-medium text-red-400 transition hover:bg-red-500/10"
             >
               Bekor qilish
-            </button>
-          </>
-        ) : (
-          <button
-            onClick={render}
-            disabled={images.length === 0}
-            className="mb-3 flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold text-[#0D0F14] transition hover:opacity-90 disabled:opacity-40"
-            style={{ background: 'linear-gradient(135deg, #E4A93B, #2F9E96)' }}
-          >
-            <Film size={15} />
-            Video yasash
-          </button>
-        )}
- 
-        {resultUrl && !rendering && (
-          <div className="mt-5">
-            <video src={resultUrl} controls className="mb-3 w-full rounded-xl border border-[var(--tg-border)]" />
-            <button
-              onClick={downloadResult}
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--tg-border)] py-2.5 text-sm font-medium text-[var(--tg-text-1)] transition hover:bg-[var(--tg-hover)]"
-            >
-              <Download size={15} />
-              Yuklab olish
-            </button>
+            </Button>
           </div>
+        ) : (
+          <Button icon={Film} onClick={render} disabled={images.length === 0} full size="lg">
+            Video yasash
+          </Button>
         )}
- 
-        <canvas ref={canvasRef} width={W} height={H} className="hidden" />
-      </main>
-    </div>
+      </Card>
+
+      {resultUrl && !rendering && (
+        <Card accent className="space-y-3 p-4">
+          <video src={resultUrl} controls className="w-full rounded-xl" />
+          <Button variant="secondary" icon={Download} onClick={downloadResult} full>
+            Yuklab olish
+          </Button>
+        </Card>
+      )}
+
+      <canvas ref={canvasRef} width={W} height={H} className="hidden" />
+    </PageShell>
   );
 }
- 

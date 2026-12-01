@@ -1,51 +1,59 @@
 'use client';
- 
+
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
-import { ArrowLeft, Trash2, Loader2, ShieldCheck } from 'lucide-react';
-import GirihPattern from '@/components/GirihPattern';
- 
+import { Trash2, Loader2, ShieldCheck, BrainCircuit, Cloud, User, Languages, Sparkles } from 'lucide-react';
+import { showToast } from '@/lib/toast';
+import { PageShell, PageHero, Section, Callout, EmptyState, InlineLoader, Button, IconChip } from '@/components/ui/kit';
+
 // ============================================================
 // "Men haqimda nima bilasan?" — shaffoflik sahifasi. ToshkentGPT suhbat
-// davomida ["[[ESLA: kalit=qiymat]]"] orqali o'rganib olgan faktlarni
-// (ism, qiziqishlar va h.k.) shu yerda ko'rish va xohlasa o'chirish mumkin.
+// davomida eslab qolgan faktlar (ism, qiziqishlar...) shu yerda ko'rinadi va
+// o'chiriladi. v2.5.0: bulutdagi suhbatlar tarixini o'chirish ham shu yerda.
 // ============================================================
- 
+
 const LABELS = {
   ism: 'Ism',
   familiya: 'Familiya',
-  til: 'Bot tili',
+  til: 'Javob tili',
 };
- 
-const LANGUAGE_LABELS = { auto: 'Avtomatik', uz: "Oʻzbekcha", ru: 'Ruscha', en: 'Inglizcha' };
- 
+
+const LANGUAGE_LABELS = { auto: 'Avtomatik', uz: 'Oʻzbekcha', ru: 'Ruscha', en: 'Inglizcha' };
+
 // Bular ichki texnik belgilar — foydalanuvchiga "fakt" sifatida ko'rsatilmaydi.
-const HIDDEN_KEYS = new Set(['onboarded']);
- 
+const HIDDEN_KEYS = new Set(['onboarded', 'mutaxassislik']);
+
 function labelFor(key) {
-  return LABELS[key] || key.charAt(0).toUpperCase() + key.slice(1);
+  return LABELS[key] || key.charAt(0).toUpperCase() + key.slice(1).replace(/_/g, ' ');
 }
- 
+
 function displayValue(key, value) {
   if (key === 'til') return LANGUAGE_LABELS[value] || value;
+  if (typeof value === 'object') return JSON.stringify(value);
   return String(value);
 }
- 
+
+function iconFor(key) {
+  if (key === 'ism' || key === 'familiya') return User;
+  if (key === 'til') return Languages;
+  return Sparkles;
+}
+
 export default function MeningMalumotlarimPage() {
   const { status } = useSession();
   const router = useRouter();
- 
+
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [deletingKey, setDeletingKey] = useState(null);
   const [clearingAll, setClearingAll] = useState(false);
- 
+  const [clearingCloud, setClearingCloud] = useState(false);
+
   useEffect(() => {
     if (status === 'unauthenticated') router.replace('/');
   }, [status, router]);
- 
+
   useEffect(() => {
     if (status !== 'authenticated') return;
     fetch('/api/profile')
@@ -54,7 +62,7 @@ export default function MeningMalumotlarimPage() {
       .catch(() => setProfile({}))
       .finally(() => setLoading(false));
   }, [status]);
- 
+
   async function deleteFact(key) {
     setDeletingKey(key);
     try {
@@ -72,9 +80,9 @@ export default function MeningMalumotlarimPage() {
       setDeletingKey(null);
     }
   }
- 
+
   async function clearAll() {
-    if (!confirm("Haqingizdagi BARCHA maʼlumotlarni oʻchirishni xohlaysizmi? Bu qaytarib bo'lmaydi.")) return;
+    if (!confirm("Haqingizdagi BARCHA maʼlumotlarni oʻchirishni xohlaysizmi? Buni qaytarib boʻlmaydi.")) return;
     setClearingAll(true);
     try {
       await fetch('/api/profile', {
@@ -83,87 +91,92 @@ export default function MeningMalumotlarimPage() {
         body: JSON.stringify({}),
       });
       setProfile({});
+      showToast('Hammasi oʻchirildi.', 'success');
     } finally {
       setClearingAll(false);
     }
   }
- 
+
+  async function clearCloudChats() {
+    if (!confirm("Bulutda saqlangan BARCHA suhbatlar oʻchirilsinmi? (Shu qurilmadagi nusxa qoladi.)")) return;
+    setClearingCloud(true);
+    try {
+      const res = await fetch('/api/chats?all=1', { method: 'DELETE' });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error();
+      showToast(`Bulutdan ${data?.removed ?? 0} ta suhbat oʻchirildi.`, 'success');
+    } catch {
+      showToast("Oʻchirib boʻlmadi — keyinroq urinib koʻring.", 'error');
+    } finally {
+      setClearingCloud(false);
+    }
+  }
+
   if (status !== 'authenticated') return null;
- 
+
   const entries = Object.entries(profile || {}).filter(([key, value]) => !HIDDEN_KEYS.has(key) && value);
- 
+
   return (
-    <div className="relative min-h-dvh bg-[var(--tg-bg)] text-[var(--tg-text-1)]">
-      <GirihPattern />
- 
-      <header className="relative z-10 flex items-center gap-3 border-b border-[var(--tg-border)] bg-[var(--tg-bg)]/90 px-4 py-3 backdrop-blur sm:px-6">
-        <Link
-          href="/"
-          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-[var(--tg-border)] text-[var(--tg-text-2)] transition hover:border-[var(--tg-border-strong)] hover:bg-[var(--tg-hover)]"
-        >
-          <ArrowLeft size={17} />
-        </Link>
-        <h1 className="text-base font-bold">Men haqimda nima bilasan?</h1>
-      </header>
- 
-      <main className="relative z-10 mx-auto max-w-sm px-4 py-8 sm:px-6">
-        <div className="mb-6 flex gap-3 rounded-xl border border-[var(--tg-border)] bg-[var(--tg-surface)] p-3">
-          <ShieldCheck size={18} className="mt-0.5 flex-shrink-0 text-[#2F9E96]" />
-          <p className="text-xs leading-relaxed text-[var(--tg-text-3)]">
-            Suhbat davomida siz aytgan baʼzi shaxsiy narsalarni (ism, qiziqishlar va h.k.) eslab qolaman —
-            shunda har safar qaytadan tanishishimiz shart boʻlmaydi. Bu yerda nimalarni bilishimni koʻrasiz va
-            xohlagan vaqt oʻchirib tashlashingiz mumkin.
-          </p>
-        </div>
- 
-        {loading && (
-          <div className="flex items-center gap-2 text-sm text-[var(--tg-text-3)]">
-            <Loader2 size={16} className="animate-spin" /> Yuklanmoqda...
-          </div>
-        )}
- 
-        {!loading && entries.length === 0 && (
-          <p className="text-sm text-[var(--tg-text-3)]">
-            Hozircha siz haqingizda hech narsa bilmayman — suhbatlashgan sari oʻrganib boraman 🙂
-          </p>
-        )}
- 
-        {!loading && entries.length > 0 && (
-          <div className="space-y-2">
-            {entries.map(([key, value]) => (
-              <div
-                key={key}
-                className="flex items-center justify-between rounded-xl border border-[var(--tg-border)] bg-[var(--tg-surface)] px-3 py-2.5"
-              >
-                <div className="min-w-0">
-                  <p className="text-[11px] font-medium uppercase tracking-wide text-[var(--tg-text-4)]">{labelFor(key)}</p>
-                  <p className="truncate text-sm text-[var(--tg-text-1)]">{displayValue(key, value)}</p>
-                </div>
-                <button
-                  onClick={() => deleteFact(key)}
-                  disabled={deletingKey === key}
-                  title="O'chirish"
-                  className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg text-[var(--tg-text-3)] transition hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"
-                >
-                  {deletingKey === key ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
-                </button>
+    <PageShell title="Men haqimda nima bilasan?" subtitle="Maʼlumotlaringiz ustidan toʻliq nazorat" back="/sozlamalar">
+      <PageHero
+        icon={BrainCircuit}
+        tone="violet"
+        title="AI xotirasi"
+        text="Suhbat davomida aytgan baʼzi narsalaringizni (ism, qiziqishlar) eslab qolaman — har safar qaytadan tanishmaslik uchun. Xohlagan vaqt oʻchirasiz."
+      />
+
+      {loading && <InlineLoader />}
+
+      {!loading && entries.length === 0 && (
+        <EmptyState icon={Sparkles} title="Hozircha hech narsa bilmayman" text="Suhbatlashgan sari oʻrganib boraman 🙂" />
+      )}
+
+      {!loading && entries.length > 0 && (
+        <Section title="Eslab qolinganlar" hint={`${entries.length} ta maʼlumot`}>
+          {entries.map(([key, value]) => (
+            <div key={key} className="tg-row flex items-center gap-3 px-4 py-3">
+              <IconChip icon={iconFor(key)} tone="violet" />
+              <div className="min-w-0 flex-1">
+                <p className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-[var(--tg-text-4)]">{labelFor(key)}</p>
+                <p className="truncate text-[14.5px]">{displayValue(key, value)}</p>
               </div>
-            ))}
+              <button
+                onClick={() => deleteFact(key)}
+                disabled={deletingKey === key}
+                aria-label={`${labelFor(key)}ni oʻchirish`}
+                className="tg-iconbtn flex h-9 w-9 items-center justify-center rounded-xl hover:!text-[#F87171]"
+              >
+                {deletingKey === key ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}
+              </button>
+            </div>
+          ))}
+        </Section>
+      )}
+
+      {!loading && entries.length > 0 && (
+        <Button variant="danger" icon={Trash2} loading={clearingAll} onClick={clearAll} full>
+          Barcha maʼlumotlarni oʻchirish
+        </Button>
+      )}
+
+      <Section title="Suhbatlar tarixi (bulut)">
+        <div className="px-4 py-4">
+          <div className="flex gap-3">
+            <IconChip icon={Cloud} tone="sky" />
+            <p className="text-[13.5px] leading-relaxed text-[var(--tg-text-2)]">
+              Suhbatlaringiz boshqa qurilmalarda ham koʻrinishi uchun bulutda (shifrlangan ulanish orqali) saqlanadi. Bu funksiyani{' '}
+              <b>Sozlamalar → Bulutda saqlash</b> orqali oʻchirishingiz mumkin.
+            </p>
           </div>
-        )}
- 
-        {!loading && entries.length > 0 && (
-          <button
-            onClick={clearAll}
-            disabled={clearingAll}
-            className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl border border-red-500/30 py-2.5 text-sm font-medium text-red-400 transition hover:bg-red-500/10 disabled:opacity-50"
-          >
-            {clearingAll ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
-            Barchasini oʻchirish
-          </button>
-        )}
-      </main>
-    </div>
+          <Button variant="secondary" icon={Trash2} loading={clearingCloud} onClick={clearCloudChats} full className="mt-4">
+            Bulutdagi suhbatlarni oʻchirish
+          </Button>
+        </div>
+      </Section>
+
+      <Callout icon={ShieldCheck} tone="teal" title="Maxfiylik">
+        Maʼlumotlaringiz uchinchi shaxslarga sotilmaydi va reklama uchun ishlatilmaydi. Batafsil — Maxfiylik siyosatida.
+      </Callout>
+    </PageShell>
   );
 }
- 

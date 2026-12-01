@@ -5,9 +5,22 @@
 // oynasida foydalanuvchiga ko'rsatiladi (page.jsx'da localStorage bilan
 // solishtirib, versiya oshgan bo'lsa avtomatik chiqadi).
 // ============================================================
-export const APP_VERSION = '2.4.1';
+export const APP_VERSION = '2.5.0';
  
 export const CHANGELOG = [
+  {
+    version: '2.5.0',
+    items: [
+      '🎨 Barcha sahifalar (Sozlamalar, Tariflar, Yordam, Fayllar, Huquqiy…) yangi zamonaviy dizaynda',
+      '⚡ Uzun javoblar endi qotmaydi va uzilmaydi: tez chizish, juda uzun javob avtomatik davom etadi',
+      '🔄 Javob fonda yoziladi — internet uzilsa yoki ilovadan chiqsangiz ham, qaytganingizda davomi chiqadi',
+      '☁️ Suhbatlar bulutda: telefon va kompyuterda bir xil tarix',
+      '🔗 Suhbatni havola bilan ulashish',
+      '💳 Payme va Click orqali toʻlov — tarif darhol yoqiladi (javob yozilayotgan paytda toʻlasangiz ham yoʻqolmaydi)',
+      '💾 Sahifani yangilasangiz yoki yopsangiz ham endigina yozgan savolingiz va javob saqlanib qoladi',
+      '🧠 Eng yangi Gemini 3.8 Flash + AI oʻzi kod yozib hisoblaydi',
+    ],
+  },
   {
     version: '2.4.1',
     items: [

@@ -1,5 +1,5 @@
 import { auth } from '@/auth';
-import { getUserState, saveUserState } from '../_lib/user-plan';
+import { getUserState, setTrialPlan } from '../_lib/user-plan';
 import { PLANS } from '../../plans';
 
 export async function POST(req) {
@@ -23,8 +23,7 @@ export async function POST(req) {
 
   // Faqat "qaysi tarifni sinab ko'rmoqchi" degan belgini o'zgartiramiz — to'lov
   // muddati (planExpiresAt) va foydalanish sanog'iga tegmaymiz.
-  const next = { ...state, plan };
-  await saveUserState(email, next);
+  await setTrialPlan(email, plan);
 
   return Response.json({ ok: true });
 }

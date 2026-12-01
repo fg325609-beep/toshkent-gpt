@@ -18,6 +18,7 @@ import {
   Pin,
   PinOff,
   Pencil,
+  Share2,
   MoreHorizontal,
   Sparkles,
 } from 'lucide-react';
@@ -61,7 +62,7 @@ function groupLabel(iso) {
 const GROUP_ORDER = ['Qadalgan', 'Bugun', 'Kecha', 'Oxirgi 7 kun', 'Oxirgi 30 kun', 'Avvalgi'];
 
 // ----- Bitta suhbat qatori (nom, menyu, qayta nomlash) -----
-function SessionRow({ s, active, onOpen, onDelete, onTogglePin, onRename }) {
+function SessionRow({ s, active, onOpen, onDelete, onTogglePin, onRename, onShare }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(s.title || '');
@@ -140,7 +141,7 @@ function SessionRow({ s, active, onOpen, onDelete, onTogglePin, onRename }) {
             <MoreHorizontal size={14} />
           </button>
           {menuOpen && (
-            <div className="tg-pop-in absolute right-0 top-full z-30 mt-1 w-40 rounded-xl border border-[var(--tg-border)] bg-[var(--tg-surface)] p-1 shadow-[var(--tg-shadow-lg)]">
+            <div className="tg-pop-in absolute right-0 top-full z-30 mt-1 w-48 rounded-xl border border-[var(--tg-border)] bg-[var(--tg-surface)] p-1 shadow-[var(--tg-shadow-lg)]">
               <button
                 type="button"
                 onClick={() => {
@@ -163,6 +164,19 @@ function SessionRow({ s, active, onOpen, onDelete, onTogglePin, onRename }) {
                 <Pencil size={13} />
                 Qayta nomlash
               </button>
+              {onShare && s.messages?.some((m) => m.role === 'user') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onShare(s.id);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-[var(--tg-text-2)] transition hover:bg-[var(--tg-hover)] hover:text-[var(--tg-text-1)]"
+                >
+                  <Share2 size={13} />
+                  Havola bilan ulashish
+                </button>
+              )}
               <button
                 type="button"
                 onClick={(e) => {
@@ -194,6 +208,7 @@ export default function Sidebar({
   onDeleteSession,
   onTogglePin,
   onRenameSession,
+  onShareSession,
   onCommandPick,
   chatStarted,
   planInfo,
@@ -323,6 +338,7 @@ export default function Sidebar({
                     onDelete={onDeleteSession}
                     onTogglePin={onTogglePin}
                     onRename={onRenameSession}
+                    onShare={onShareSession}
                   />
                 ))}
               </div>

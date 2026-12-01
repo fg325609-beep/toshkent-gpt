@@ -2,8 +2,8 @@
  
 import { useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ChevronDown, HelpCircle } from 'lucide-react';
-import GirihPattern from '@/components/GirihPattern';
+import { ChevronDown, HelpCircle, Search, MessageSquare } from 'lucide-react';
+import { PageShell, PageHero, Callout, EmptyState } from '@/components/ui/kit';
  
 // ============================================================
 // Yordam / FAQ — tez-tez so'raladigan savollar, "akkordeon" ko'rinishida.
@@ -66,7 +66,23 @@ const FAQ = [
   },
   {
     q: 'Tarifni qanday sotib olaman?',
-    a: 'Sozlamalar → "Tariflar"dan xohlagan tarifni tanlang, ko\'rsatilgan karta raqamiga to\'lov qiling va so\'rov yuboring. To\'lovingiz tekshirilgach, tarifingiz avtomatik faollashadi.',
+    a: 'Sozlamalar → "Tariflar"dan tarifni tanlang va Payme yoki Click orqali to\'lang — tarif to\'lovdan so\'ng bir necha soniyada avtomatik yoqiladi. Kartaga o\'tkazma usuli ham bor (admin 24 soat ichida tasdiqlaydi).',
+  },
+  {
+    q: 'Google Pay orqali to\'lasa bo\'ladimi?',
+    a: 'Google Pay O\'zbekistonda hozircha asosan do\'konlarda kontaktsiz to\'lov uchun ishlaydi. Payme yoki Click to\'lov sahifasi Google Pay\'ni qo\'shsa, u bizda ham avtomatik ko\'rinadi. Hozircha Payme/Click orqali Uzcard, Humo, Visa va Mastercard bilan to\'lashingiz mumkin.',
+  },
+  {
+    q: 'Suhbatlarim telefon va kompyuterda bir xil bo\'ladimi?',
+    a: 'Ha — "Bulutda saqlash" yoqilgan bo\'lsa (standart), bir Google hisobi bilan kirgan barcha qurilmalaringizda tarix bir xil ko\'rinadi. Sozlamalardan o\'chirib qo\'yish yoki bulutdagi tarixni tozalash mumkin.',
+  },
+  {
+    q: 'Uzun javob yarmida to\'xtab qolsa nima bo\'ladi?',
+    a: 'Endi to\'xtamaydi: internet uzilsa yoki ilovadan chiqib ketsangiz ham javob serverda yozilaveradi — qaytganingizda davomi o\'zi chiqadi. Juda uzun javoblarda bot davomini avtomatik yozib, o\'sha xabarga qo\'shadi.',
+  },
+  {
+    q: 'Suhbatni do\'stimga qanday yuboraman?',
+    a: 'Chap paneldagi suhbat yonidagi "…" → "Havola bilan ulashish". Havola nusxalanadi — uni ochgan odam suhbatni ko\'radi (ToshkentGPT\'ga kirmasdan ham).',
   },
   {
     q: 'Xabarim yoki takliflarim bo\'lsa, qayerga yozaman?',
@@ -76,59 +92,61 @@ const FAQ = [
  
 function FaqItem({ item, isOpen, onToggle }) {
   return (
-    <div className="rounded-xl border border-[var(--tg-border)] bg-[var(--tg-surface)]">
-      <button
-        onClick={onToggle}
-        className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left"
-      >
-        <span className="text-sm font-medium text-[var(--tg-text-1)]">{item.q}</span>
-        <ChevronDown
-          size={16}
-          className={`flex-shrink-0 text-[var(--tg-text-3)] transition-transform ${isOpen ? 'rotate-180' : ''}`}
-        />
+    <div className="tg-row">
+      <button type="button" onClick={onToggle} aria-expanded={isOpen} className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left">
+        <span className="text-[14.5px] font-medium text-[var(--tg-text-1)]">{item.q}</span>
+        <ChevronDown size={16} className={`flex-shrink-0 text-[var(--tg-text-3)] transition-transform duration-300 ${isOpen ? 'rotate-180' : ''}`} />
       </button>
-      {isOpen && <p className="px-4 pb-3.5 text-sm leading-relaxed text-[var(--tg-text-3)]">{item.a}</p>}
+      <div className={`grid transition-[grid-template-rows] duration-300 ease-out ${isOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
+        <div className="overflow-hidden">
+          <p className="px-4 pb-4 text-[13.5px] leading-relaxed text-[var(--tg-text-3)]">{item.a}</p>
+        </div>
+      </div>
     </div>
   );
 }
- 
+
 export default function YordamPage() {
   const [openIndex, setOpenIndex] = useState(0);
- 
+  const [query, setQuery] = useState('');
+
+  const q = query.trim().toLowerCase();
+  const items = q ? FAQ.filter((f) => f.q.toLowerCase().includes(q) || f.a.toLowerCase().includes(q)) : FAQ;
+
   return (
-    <div className="relative min-h-dvh bg-[var(--tg-bg)] text-[var(--tg-text-1)]">
-      <GirihPattern />
- 
-      <header className="relative z-10 flex items-center gap-3 border-b border-[var(--tg-border)] bg-[var(--tg-bg)]/90 px-4 py-3 backdrop-blur sm:px-6">
-        <Link
-          href="/"
-          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-[var(--tg-border)] text-[var(--tg-text-2)] transition hover:border-[var(--tg-border-strong)] hover:bg-[var(--tg-hover)]"
-        >
-          <ArrowLeft size={17} />
-        </Link>
-        <h1 className="text-base font-bold">Yordam</h1>
-      </header>
- 
-      <main className="relative z-10 mx-auto max-w-2xl px-4 py-8 sm:px-6">
-        <div className="mb-6 flex gap-3 rounded-xl border border-[var(--tg-border)] bg-[var(--tg-surface)] p-3">
-          <HelpCircle size={18} className="mt-0.5 flex-shrink-0 text-[#2F9E96]" />
-          <p className="text-xs leading-relaxed text-[var(--tg-text-3)]">
-            Eng koʻp soʻraladigan savollar. Javobini topa olmasangiz, &quot;Shikoyat va takliflar&quot; orqali toʻgʻridan-toʻgʻri yozing.
-          </p>
-        </div>
- 
-        <div className="space-y-2">
-          {FAQ.map((item, i) => (
-            <FaqItem
-              key={item.q}
-              item={item}
-              isOpen={openIndex === i}
-              onToggle={() => setOpenIndex(openIndex === i ? -1 : i)}
-            />
+    <PageShell title="Yordam" subtitle="Koʻp soʻraladigan savollar" back="/sozlamalar">
+      <PageHero icon={HelpCircle} tone="violet" title="Qanday yordam bera olamiz?" text="Savolingizni qidiring yoki roʻyxatdan tanlang." />
+
+      <div className="relative">
+        <Search size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--tg-text-4)]" />
+        <input
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setOpenIndex(0);
+          }}
+          placeholder="Masalan: toʻlov, ovoz, klip…"
+          className="tg-input pl-10"
+          aria-label="Savollardan qidirish"
+        />
+      </div>
+
+      {items.length ? (
+        <div className="tg-group">
+          {items.map((item, i) => (
+            <FaqItem key={item.q} item={item} isOpen={openIndex === i} onToggle={() => setOpenIndex(openIndex === i ? -1 : i)} />
           ))}
         </div>
-      </main>
-    </div>
+      ) : (
+        <EmptyState icon={Search} title="Hech narsa topilmadi" text="Boshqa soʻz bilan qidirib koʻring yoki bizga toʻgʻridan-toʻgʻri yozing." />
+      )}
+
+      <Callout icon={MessageSquare} tone="rose" title="Javob topilmadimi?">
+        <Link href="/shikoyat" className="font-semibold text-[var(--tg-gold)] underline underline-offset-4">
+          Shikoyat va takliflar
+        </Link>{' '}
+        orqali yozing — bevosita ishlab chiquvchiga yetadi.
+      </Callout>
+    </PageShell>
   );
 }
- 

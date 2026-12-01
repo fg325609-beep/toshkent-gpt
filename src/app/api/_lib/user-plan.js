@@ -15,10 +15,38 @@ function defaultState() {
   };
 }
  
+// v2.5.0: tarif va foydalanish sanog'i ALOHIDA kalitlarda saqlanadi.
+// Ilgari ikkalasi bitta JSON'da edi: uzun javob (endi 4-5 daqiqagacha) tugaganda
+// chat so'rov boshida o'qigan ESKI holatni qayta yozardi — shu orada kelgan
+// to'lov (Payme/Click), admin tasdig'i yoki referal bonusi o'chib ketardi.
+// Endi sanoq faqat `tg:usage:*`ga, tarif faqat `tg:user:*`ga yoziladi.
 function userKey(email) {
   return `tg:user:${email}`;
 }
- 
+
+function usageKey(email) {
+  return `tg:usage:${email}`;
+}
+
+// Sanoq faqat bugungi kun / bir necha soatlik oyna uchun kerak — 2 haftadan keyin o'chadi.
+const USAGE_TTL_SEC = 14 * 24 * 60 * 60;
+
+function parseJson(raw) {
+  if (!raw) return null;
+  if (typeof raw === 'object') return raw;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function mergeState(planState, usage) {
+  const base = defaultState();
+  const { usage: legacyUsage, ...rest } = planState || {};
+  return { ...base, ...rest, usage: { ...base.usage, ...(usage || legacyUsage || {}) } };
+}
+
 export async function getUserState(email) {
   const redis = getRedis();
   if (!redis || !email) return defaultState();
@@ -26,21 +54,53 @@ export async function getUserState(email) {
   // Redis noto'g'ri sozlangan (masalan xato token) yoki vaqtincha ulanmasa ham,
   // /api/chat butunlay 500 bilan qulab tushmasin — Lite holatiga tushib ishlashda davom etadi.
   try {
-    const raw = await redis.get(userKey(email));
-    if (!raw) return defaultState();
- 
-    const state = typeof raw === 'string' ? JSON.parse(raw) : raw;
-    return { ...defaultState(), ...state, usage: { ...defaultState().usage, ...(state.usage || {}) } };
+    const [rawPlan, rawUsage] = await redis.mget(userKey(email), usageKey(email));
+    // Eski (v2.4 va undan oldingi) yozuvlarda sanoq tarif JSON'ining ichida — o'shani ham o'qiymiz.
+    return mergeState(parseJson(rawPlan), parseJson(rawUsage));
   } catch (err) {
     console.error("Redis'dan foydalanuvchi holatini o'qishda xato:", err);
     return defaultState();
   }
 }
- 
-export async function saveUserState(email, state) {
+
+/** Faqat foydalanish sanog'ini yozadi — tarif maydonlariga TEGMAYDI. */
+export async function saveUsage(email, usage) {
   const redis = getRedis();
-  if (!redis || !email) return;
-  await redis.set(userKey(email), JSON.stringify(state));
+  if (!redis || !email || !usage) return;
+  await redis.set(usageKey(email), JSON.stringify(usage), { ex: USAGE_TTL_SEC });
+}
+
+/**
+ * Xabar sanog'ini +1 qiladi. Redis'dagi ENG SO'NGGI holatni qayta o'qib, faqat
+ * sanoqni yozadi (so'rov boshidagi eski nusxa bilan ustidan yozmaydi).
+ * Qaytaradi: yangilangan to'liq holat (javobdagi "qolgan xabarlar" uchun).
+ */
+export async function incrementUsage(email, cooldownHours) {
+  const state = await getUserState(email);
+  recordUsage(state, cooldownHours);
+  await saveUsage(email, state.usage);
+  return state;
+}
+
+/**
+ * Tarif maydonlarini (plan, planExpiresAt, ...) yangilaydi — sanoqqa TEGMAYDI.
+ * mutate(holat) → yangi maydonlar obyekti (yoki null — o'zgarishsiz qoldirish).
+ */
+async function updatePlanFields(email, mutate) {
+  const redis = getRedis();
+  if (!redis || !email) return defaultState();
+  const current = (await redis.get(userKey(email)).then(parseJson)) || {};
+  const state = mergeState(current, null);
+  const patch = mutate(state);
+  if (!patch) return state;
+  // Eski yozuvdagi `usage` maydonini o'zgarishsiz qoldiramiz (yangi kalit bo'lmasa o'shandan o'qiladi).
+  await redis.set(userKey(email), JSON.stringify({ ...current, ...patch }));
+  return { ...state, ...patch };
+}
+
+/** Bepul sinovni boshlash: faqat "qaysi tarif" belgisi o'zgaradi. */
+export async function setTrialPlan(email, planId) {
+  return updatePlanFields(email, () => ({ plan: planId }));
 }
  
 // Foydalanuvchining HOZIRGI foydalanish oynasi holatini hisoblaydi.
@@ -118,37 +178,32 @@ export function resolveEffectivePlan(state) {
 }
  
 export async function setUserPlan(email, planId, months = 1) {
-  const state = await getUserState(email);
-  const now = new Date();
-  const base =
-    state.planExpiresAt && new Date(state.planExpiresAt).getTime() > now.getTime()
-      ? new Date(state.planExpiresAt)
-      : now;
-  base.setMonth(base.getMonth() + months);
- 
-  const next = { ...state, plan: planId, planExpiresAt: base.toISOString() };
-  await saveUserState(email, next);
-  return next;
+  return updatePlanFields(email, (state) => {
+    const now = new Date();
+    // Tarif hali faol bo'lsa — qolgan kunlar kuyib ketmaydi, muddat ustiga qo'shiladi.
+    const base =
+      state.planExpiresAt && new Date(state.planExpiresAt).getTime() > now.getTime()
+        ? new Date(state.planExpiresAt)
+        : now;
+    base.setMonth(base.getMonth() + months);
+    return { plan: planId, planExpiresAt: base.toISOString() };
+  });
 }
  
 // Referral kabi qisqa muddatli sovg'alar uchun — OYLAB emas, KUNLAB tarif beradi.
 // Agar foydalanuvchida allaqachon YUQORIROQ (yoki bir xil) pullik tarif faol bo'lsa,
 // uni pastga tushirmaymiz — faqat Lite'da bo'lsa yoki xuddi shu tarifda bo'lsa yangilanadi.
 export async function grantBonusDays(email, planId, days) {
-  const state = await getUserState(email);
-  const now = new Date();
- 
-  const shouldUpgrade = state.plan === 'lite' || state.plan === planId;
-  if (!shouldUpgrade) return state;
- 
-  const base =
-    state.planExpiresAt && new Date(state.planExpiresAt).getTime() > now.getTime()
-      ? new Date(state.planExpiresAt)
-      : now;
-  base.setDate(base.getDate() + days);
- 
-  const next = { ...state, plan: planId, planExpiresAt: base.toISOString() };
-  await saveUserState(email, next);
-  return next;
+  return updatePlanFields(email, (state) => {
+    const now = new Date();
+    const active = state.planExpiresAt && new Date(state.planExpiresAt).getTime() > now.getTime();
+    // Lite'da, xuddi shu tarifda yoki pullik tarif muddati tugagan bo'lsa beriladi —
+    // faol yuqoriroq pullik tarifni hech qachon pastga tushirmaymiz.
+    const shouldUpgrade = state.plan === 'lite' || state.plan === planId || !active;
+    if (!shouldUpgrade) return null;
+    const base = active ? new Date(state.planExpiresAt) : now;
+    base.setDate(base.getDate() + days);
+    return { plan: planId, planExpiresAt: base.toISOString() };
+  });
 }
  

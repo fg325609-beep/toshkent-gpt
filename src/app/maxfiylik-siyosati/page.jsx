@@ -1,114 +1,106 @@
 'use client';
- 
+
 import Link from 'next/link';
-import { ArrowLeft } from 'lucide-react';
-import GirihPattern from '@/components/GirihPattern';
- 
+import { ShieldCheck } from 'lucide-react';
+import { PageShell, PageHero, Doc } from '@/components/ui/kit';
+
 // ============================================================
 // Maxfiylik siyosati — HAMMAGA OCHIQ sahifa (tizimga kirish shart emas),
 // chunki Play Market va foydalanuvchilar ro'yxatdan o'tishdan OLDIN ham
-// buni o'qiy olishlari kerak.
+// buni o'qiy olishlari kerak. v2.5.0: bulutda saqlash, ulashish havolalari
+// va Payme/Click to'lovlari qo'shildi.
 //
-// MUHIM: Bu matn ToshkentGPT'ning HAQIQIY funksiyalariga (Google orqali
-// kirish, Gemini AI, Redis, Telegram bot va h.k.) asoslanib yozilgan.
-// Diqqat: bu yuridik maslahat emas — agar rasmiy ro'yxatdan o'tish
-// (masalan Play Market) uchun kerak bo'lsa, yuristga ko'rsatib
-// tasdiqlatishni maslahat beramiz.
+// Diqqat: bu yuridik maslahat emas — rasmiy ro'yxatdan o'tish uchun kerak
+// bo'lsa, yuristga ko'rsatib tasdiqlatishni maslahat beramiz.
 // ============================================================
+const SECTIONS = [
+  ['yigiladi', 'Qanday maʼlumotlar yigʻiladi'],
+  ['ishlatiladi', 'Maʼlumotlar qanday ishlatiladi'],
+  ['uchinchi', 'Uchinchi tomon xizmatlari'],
+  ['nazorat', 'Maʼlumotlaringizni nazorat qilish'],
+  ['xavfsizlik', 'Xavfsizlik'],
+  ['yosh', 'Yosh chegarasi'],
+  ['ozgarish', 'Oʻzgarishlar va bogʻlanish'],
+];
+
 export default function MaxfiylikSiyosatiPage() {
   return (
-    <div className="relative min-h-dvh bg-[var(--tg-bg)] text-[var(--tg-text-1)]">
-      <GirihPattern />
- 
-      <header className="relative z-10 flex items-center gap-3 border-b border-[var(--tg-border)] bg-[var(--tg-bg)]/90 px-4 py-3 backdrop-blur sm:px-6">
-        <Link
-          href="/"
-          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-[var(--tg-border)] text-[var(--tg-text-2)] transition hover:border-[var(--tg-border-strong)] hover:bg-[var(--tg-hover)]"
-        >
-          <ArrowLeft size={17} />
-        </Link>
-        <h1 className="text-base font-bold">Maxfiylik siyosati</h1>
-      </header>
- 
-      <main className="relative z-10 mx-auto max-w-2xl px-4 py-8 text-sm leading-relaxed text-[var(--tg-text-2)] sm:px-6">
-        <p className="mb-6 text-xs text-[var(--tg-text-4)]">Oxirgi yangilanish: 2026-yil</p>
- 
-        <p className="mb-5">
-          ToshkentGPT (&quot;biz&quot;, &quot;xizmat&quot;) sizning maxfiyligingizni jiddiy qabul qiladi. Ushbu sahifa
-          xizmatimizdan foydalanganingizda qanday ma&apos;lumotlar yig&apos;ilishini, ular qanday ishlatilishini va
-          huquqlaringiz nimalardan iboratligini tushuntiradi.
+    <PageShell title="Maxfiylik siyosati" subtitle="Oxirgi yangilanish: 2026-yil dekabr" back="/sozlamalar">
+      <PageHero
+        icon={ShieldCheck}
+        tone="lime"
+        title="Maxfiyligingiz — birinchi oʻrinda"
+        text="Qanday maʼlumot yigʻilishi, qanday ishlatilishi va ular ustidan qanday nazorat qilishingiz mumkinligi haqida."
+      />
+
+      <nav className="tg-panel flex flex-wrap gap-1.5 p-3" aria-label="Mundarija">
+        {SECTIONS.map(([id, label], i) => (
+          <a key={id} href={`#${id}`} className="rounded-full border border-[var(--tg-border)] px-3 py-1 text-[12px] text-[var(--tg-text-2)] transition hover:border-[var(--tg-border-strong)] hover:bg-[var(--tg-hover)]">
+            {i + 1}. {label}
+          </a>
+        ))}
+      </nav>
+
+      <Doc>
+        <p>
+          ToshkentGPT («biz», «xizmat») sizning maxfiyligingizni jiddiy qabul qiladi. Ushbu sahifa xizmatimizdan foydalanganingizda qanday
+          maʼlumotlar yigʻilishini, ular qanday ishlatilishini va huquqlaringiz nimalardan iboratligini tushuntiradi.
         </p>
- 
-        <h2 className="mb-2 mt-6 text-base font-bold text-[var(--tg-text-1)]">1. Qanday ma&apos;lumotlar yig&apos;iladi</h2>
-        <ul className="mb-4 list-disc space-y-1.5 pl-5">
-          <li><b>Hisob ma&apos;lumotlari:</b> Google orqali kirganingizda ism, email manzil va profil rasmingiz olinadi.</li>
-          <li><b>Suhbat tarixi:</b> Yozgan xabarlaringiz va AI javoblari xizmatni ko&apos;rsatish uchun saqlanadi.</li>
-          <li><b>Profil faktlari:</b> Suhbat davomida siz aytgan ism, qiziqishlar kabi ma&apos;lumotlarni (shaxsiylashtirish uchun) eslab qolamiz — bularni istalgan vaqt &quot;Men haqimda nima bilasan?&quot; sahifasidan ko&apos;rish va o&apos;chirish mumkin.</li>
-          <li><b>Yuklangan fayllar:</b> Rasm, PDF, Word yoki Excel fayl yuklasangiz, mazmuni AI orqali tahlil qilinadi. Sohaviy mutaxassislik (&quot;Men nimani o&apos;rganishim kerak?&quot;) funksiyasida hujjatdan qisqa xulosa saqlanadi.</li>
-          <li><b>Telegram (ixtiyoriy):</b> Agar Telegram hisobingizni bog&apos;lasangiz, Telegram foydalanuvchi ID&apos;ingiz email manzilingizga bog&apos;lanadi.</li>
-          <li><b>To&apos;lov so&apos;rovlari:</b> Tarif sotib olish so&apos;rovi yuborsangiz, tanlagan tarifingiz va vaqti saqlanadi. Karta raqamlaringiz yoki bank ma&apos;lumotlaringiz BIZGA umuman yuborilmaydi va saqlanmaydi.</li>
+
+        <h2 id="yigiladi">1. Qanday maʼlumotlar yigʻiladi</h2>
+        <ul>
+          <li><strong>Hisob maʼlumotlari:</strong> Google orqali kirganingizda ism, email manzil va profil rasmingiz olinadi.</li>
+          <li><strong>Suhbat tarixi:</strong> yozgan xabarlaringiz va AI javoblari xizmatni koʻrsatish uchun saqlanadi. «Bulutda saqlash» yoqilgan boʻlsa (standart), suhbatlar boshqa qurilmalaringizda ham koʻrinishi uchun serverimizda saqlanadi; uni Sozlamalardan oʻchirishingiz mumkin.</li>
+          <li><strong>Profil faktlari:</strong> suhbat davomida aytgan ism, qiziqishlar kabi maʼlumotlar (shaxsiylashtirish uchun) — «Men haqimda nima bilasan?» sahifasida koʻrinadi va oʻchiriladi.</li>
+          <li><strong>Yuklangan fayllar:</strong> rasm, video, PDF, Word yoki Excel mazmuni AI orqali tahlil qilinadi. Katta fayllar vaqtincha bulut omborida (Vercel Blob) saqlanadi.</li>
+          <li><strong>Ulashilgan suhbatlar:</strong> «Havola bilan ulashish»ni bossangiz, oʻsha suhbatning matnli nusxasi 180 kun davomida havolani bilgan har kimga koʻrinadi.</li>
+          <li><strong>Telegram (ixtiyoriy):</strong> Telegram hisobingizni bogʻlasangiz, Telegram ID raqamingiz email manzilingizga bogʻlanadi.</li>
+          <li><strong>Toʻlovlar:</strong> tanlagan tarif, summa va toʻlov holati saqlanadi. Karta raqamingiz Payme yoki Click sahifasida kiritiladi — u BIZGA umuman yuborilmaydi va saqlanmaydi.</li>
         </ul>
- 
-        <h2 className="mb-2 mt-6 text-base font-bold text-[var(--tg-text-1)]">2. Ma&apos;lumotlar qanday ishlatiladi</h2>
-        <ul className="mb-4 list-disc space-y-1.5 pl-5">
+
+        <h2 id="ishlatiladi">2. Maʼlumotlar qanday ishlatiladi</h2>
+        <ul>
           <li>Sizga AI yordamida javob berish va suhbatni davom ettirish uchun;</li>
-          <li>Xizmatni shaxsiylashtirish (ismingiz bilan murojaat qilish, tanlagan tilingizda javob berish) uchun;</li>
-          <li>Tarif va kunlik limitni nazorat qilish uchun;</li>
+          <li>Xizmatni shaxsiylashtirish (ismingiz bilan murojaat, tanlagan tilingizda javob) uchun;</li>
+          <li>Tarif, toʻlov va kunlik limitni nazorat qilish uchun;</li>
           <li>Xizmatni yaxshilash va texnik xatoliklarni tuzatish uchun.</li>
         </ul>
-        <p className="mb-4">
-          Ma&apos;lumotlaringiz hech qachon sotilmaydi va reklama maqsadida uchinchi shaxslarga berilmaydi.
-        </p>
- 
-        <h2 className="mb-2 mt-6 text-base font-bold text-[var(--tg-text-1)]">3. Uchinchi tomon xizmatlari</h2>
-        <p className="mb-2">Xizmatimiz quyidagi ishonchli tashqi xizmatlardan foydalanadi:</p>
-        <ul className="mb-4 list-disc space-y-1.5 pl-5">
-          <li><b>Google</b> — hisobga kirish uchun;</li>
-          <li><b>Google Gemini AI</b> — suhbat, rasm va matn tahlili uchun;</li>
-          <li><b>Upstash (Redis)</b> — ma&apos;lumotlarni xavfsiz saqlash uchun;</li>
-          <li><b>Vercel</b> — xizmatni joylashtirish (hosting) uchun;</li>
-          <li><b>Telegram</b> — agar botni ulasangiz, xabar almashish uchun;</li>
-          <li><b>Pollinations.ai</b> — bepul rasm yaratish uchun.</li>
+        <p>Maʼlumotlaringiz hech qachon sotilmaydi va reklama maqsadida uchinchi shaxslarga berilmaydi.</p>
+
+        <h2 id="uchinchi">3. Uchinchi tomon xizmatlari</h2>
+        <ul>
+          <li><strong>Google</strong> — hisobga kirish; <strong>Google Gemini AI</strong> — suhbat, rasm, ovoz va fayl tahlili;</li>
+          <li><strong>Upstash (Redis)</strong> — maʼlumotlarni saqlash; <strong>Vercel</strong> — hosting va fayl ombori;</li>
+          <li><strong>Payme, Click</strong> — onlayn toʻlovlar (ularning oʻz maxfiylik siyosatlari amal qiladi);</li>
+          <li><strong>Telegram</strong> — botni ulasangiz, xabar almashish uchun;</li>
+          <li><strong>Zaxira AI serverlari</strong> (masalan Groq) — asosiy AI vaqtincha ishlamay qolganda faqat matnli savolingizni qayta ishlash uchun.</li>
         </ul>
- 
-        <h2 className="mb-2 mt-6 text-base font-bold text-[var(--tg-text-1)]">4. Ma&apos;lumotlaringizni nazorat qilish</h2>
-        <p className="mb-4">
-          &quot;Men haqimda nima bilasan?&quot; sahifasidan bot siz haqingizda bilgan barcha faktlarni ko&apos;rishingiz va
-          o&apos;chirishingiz mumkin. Hisobingizni butunlay o&apos;chirtirish uchun{' '}
-          <Link href="/shikoyat" className="text-[#2F9E96] underline">
-            Shikoyat va takliflar
-          </Link>{' '}
-          sahifasi orqali biz bilan bog&apos;lanishingiz mumkin.
+
+        <h2 id="nazorat">4. Maʼlumotlaringizni nazorat qilish</h2>
+        <p>
+          «Men haqimda nima bilasan?» sahifasida bot siz haqingizda bilgan barcha faktlarni koʻrishingiz va oʻchirishingiz, bulutdagi suhbatlar
+          tarixini esa bir tugma bilan tozalashingiz mumkin. Hisobingizni butunlay oʻchirtirish uchun{' '}
+          <Link href="/shikoyat">Shikoyat va takliflar</Link> sahifasi orqali bogʻlaning.
         </p>
- 
-        <h2 className="mb-2 mt-6 text-base font-bold text-[var(--tg-text-1)]">5. Xavfsizlik</h2>
-        <p className="mb-4">
-          Ma&apos;lumotlaringiz shifrlangan ulanishlar orqali uzatiladi va ishonchli, sanoat standartidagi
-          serverlarda saqlanadi. Biroq, internetdagi hech qanday tizim 100% xavfsiz emasligini yodda tuting.
+
+        <h2 id="xavfsizlik">5. Xavfsizlik</h2>
+        <p>
+          Maʼlumotlar shifrlangan (HTTPS) ulanishlar orqali uzatiladi va sanoat standartidagi serverlarda saqlanadi. Toʻlov tizimlaridan kelgan
+          xabarlar imzo/parol bilan tekshiriladi. Biroq internetdagi hech qanday tizim 100% xavfsiz emasligini yodda tuting.
         </p>
- 
-        <h2 className="mb-2 mt-6 text-base font-bold text-[var(--tg-text-1)]">6. Yosh chegarasi</h2>
-        <p className="mb-4">
-          Xizmatimiz 13 yoshdan katta foydalanuvchilar uchun mo&apos;ljallangan. Agar siz 18 yoshdan kichik
-          bo&apos;lsangiz, ota-onangiz yoki vasiyingiz roziligi bilan foydalanishingiz tavsiya etiladi.
+
+        <h2 id="yosh">6. Yosh chegarasi</h2>
+        <p>
+          Xizmat 13 yoshdan katta foydalanuvchilar uchun moʻljallangan. 18 yoshdan kichik boʻlsangiz, ota-onangiz yoki vasiyingiz roziligi bilan
+          foydalanishingiz tavsiya etiladi.
         </p>
- 
-        <h2 className="mb-2 mt-6 text-base font-bold text-[var(--tg-text-1)]">7. O&apos;zgarishlar</h2>
-        <p className="mb-4">
-          Ushbu siyosat vaqti-vaqti bilan yangilanishi mumkin. Muhim o&apos;zgarishlar bo&apos;lsa, ilova ichida
-          xabardor qilamiz.
+
+        <h2 id="ozgarish">7. Oʻzgarishlar va bogʻlanish</h2>
+        <p>
+          Ushbu siyosat vaqti-vaqti bilan yangilanishi mumkin — muhim oʻzgarishlar haqida ilova ichida xabar beramiz. Savollaringiz boʻlsa,{' '}
+          <Link href="/shikoyat">Shikoyat va takliflar</Link> sahifasi orqali murojaat qiling.
         </p>
- 
-        <h2 className="mb-2 mt-6 text-base font-bold text-[var(--tg-text-1)]">8. Bog&apos;lanish</h2>
-        <p className="mb-4">
-          Savollaringiz bo&apos;lsa,{' '}
-          <Link href="/shikoyat" className="text-[#2F9E96] underline">
-            Shikoyat va takliflar
-          </Link>{' '}
-          sahifasi orqali murojaat qiling.
-        </p>
-      </main>
-    </div>
+      </Doc>
+    </PageShell>
   );
 }
- 

@@ -92,6 +92,24 @@ brauzer ──{url}──> /api/chat ──> _lib/attachments.js:
 ```
 Bir xil fayl qayta yuborilsa (masalan «qayta yozdirish»), Gemini'dagi nusxasi Redis keshidan olinadi.
 
+### Uzun javoblar va qayta ulanish (v2.5.0)
+
+```
+brauzer ──{genId}──> /api/chat ──SSE──> brauzer          (har 15 s "ping")
+   aloqa uzildi?  -> server TO'XTAMAYDI (after()), holatni Redis'ga yozadi: tg:gen:<genId>
+   brauzer qaytdi -> /api/chat/resume?id=<genId>  -> hozirgi matn / yakuniy javob
+   "To'xtatish"   -> /api/chat/stop (sendBeacon)  -> server javobni to'xtatadi
+   javob juda uzun (Gemini "incomplete" yoki ~265 s) -> imzoli bir martalik chipta
+                  -> brauzer o'zi davomini so'raydi (limitdan yechilmaydi)
+```
+Modellar zanjiri: `GEMINI_MODEL` → `gemini-3.8-flash` → `3.6-flash` → `3.5-flash` → `3.5-flash-lite` → `3.1-flash-lite`; 429 bo'lsa kutmasdan keyingisiga, hammasi tugasa — tekin zaxira serverlar (Groq va h.k.).
+
+### Bulut sinxroni va ulashish (v2.5.0)
+`/api/chats` — suhbatlar Redis'da (`tg:chatmeta:<email>`, `tg:chat:<email>:<id>`), og'ir base64 fayllarsiz; o'chirishlar boshqa qurilmalarga ham yetadi. `/api/share` → ommaviy `/ulashish/<id>` sahifa (180 kun, Telegram/Instagram'da chiroyli preview).
+
+### To'lovlar (v2.5.0)
+Payme (`/api/billing/payme`, Merchant API JSON-RPC) va Click (`/api/billing/click/prepare|complete`). Env: `PAYME_MERCHANT_ID`, `PAYME_KEY` (`PAYME_TEST_MODE=1` + `PAYME_TEST_KEY` sinov uchun), `CLICK_SERVICE_ID`, `CLICK_MERCHANT_ID`, `CLICK_SECRET_KEY`. To'lov tasdiqlangach tarif o'zi yoqiladi, admin'ga Telegram xabari boradi. Kalitlar qo'yilmasa — eski "kartaga o'tkazma" usuli ishlayveradi.
+
 ---
 
 ## Loyiha tuzilishi

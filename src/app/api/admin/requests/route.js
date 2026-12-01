@@ -1,5 +1,6 @@
 import { auth } from '@/auth';
 import { getRedis } from '../../_lib/redis';
+import { recentOrders } from '../../_lib/billing';
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL;
 
@@ -29,5 +30,7 @@ export async function GET() {
   }
   requests.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
-  return Response.json({ requests });
+  // v2.5.0: Payme/Click orqali avtomatik to'lovlar (oxirgi 30 ta) — faqat ko'rish uchun.
+  const orders = await recentOrders(30).catch(() => []);
+  return Response.json({ requests, orders });
 }
