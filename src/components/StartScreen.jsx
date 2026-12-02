@@ -72,7 +72,7 @@ export default function StartScreen({ hero, firstName, onCommandPick, onSuggesti
   }, [firstName]);
 
   return (
-   <main className="relative z-10 flex-1 overflow-hidden [@media(max-height:760px)]:overflow-y-auto px-4 py-6 sm:px-6 tg-scroll">
+   <main className="relative z-10 flex-1 overflow-y-auto lg:overflow-hidden px-4 py-6 sm:px-6 tg-scroll">
       <div className="tg-aurora" />
       <div className="relative mx-auto flex min-h-full max-w-2xl flex-col items-center justify-center py-4">
         <div className="tg-fade-in mb-4">
