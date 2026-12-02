@@ -5,9 +5,18 @@
 // oynasida foydalanuvchiga ko'rsatiladi (page.jsx'da localStorage bilan
 // solishtirib, versiya oshgan bo'lsa avtomatik chiqadi).
 // ============================================================
-export const APP_VERSION = '2.4.0';
+export const APP_VERSION = '2.4.1';
  
 export const CHANGELOG = [
+  {
+    version: '2.4.1',
+    items: [
+      '🛠️ «So\'rovlar juda ko\'p» xatosi tuzatildi: limit tugasa bot kutib qolmaydi — darhol boshqa modelga o\'tadi',
+      '🆓 Tekin zaxira serverlar (Groq va boshqalar): Gemini limiti tugasa ham suhbat davom etadi',
+      '🔊 «Ovozga aylantir» endi chatda ishlaydi — MP3 pleyer va yuklab olish; yangi /ovoz buyrug\'i (Telegram\'da ham)',
+      '⏱️ Uzoq o\'ylash/qidiruvda ulanish uzilmaydi',
+    ],
+  },
   {
     version: '2.4.0',
     items: [

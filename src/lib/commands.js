@@ -1,4 +1,4 @@
-import { ImageIcon, Globe, Code2, Presentation } from 'lucide-react';
+import { ImageIcon, Globe, Code2, Presentation, AudioLines } from 'lucide-react';
  
 // ============================================================
 // Maxsus buyruqlar — BITTA joyda saqlanadi, shunda bo'sh ekrandagi
@@ -42,6 +42,15 @@ export const COMMANDS = [
     label: 'Prezentatsiya',
     hint: 'Mavzu boʻyicha PowerPoint tayyorlayman',
     example: 'sunʼiy intellekt tarixi',
+  },
+  {
+    id: 'ovoz',
+    short: 'Ovoz',
+    prefix: '/ovoz ',
+    icon: AudioLines,
+    label: 'Matnni ovozga aylantirish',
+    hint: 'Matnni yoz — MP3 ovoz qilib beraman',
+    example: 'Assalomu alaykum, doʻstlar!',
   },
 ];
  

@@ -24,7 +24,14 @@ import {
   friendlyAiError,
   autoToolsForPlan,
   STEP_STATUS_TEXT,
+  NO_SDK_RETRY,
+  isQuotaError,
+  coolDown,
+  retryStatusText,
 } from '../_lib/ai-generation';
+import { streamFreeLLM, hasFreeProviders, buildMessages } from '../_lib/free-llm';
+import { generateSpeechMp3, polishForSpeech, storeSpeech } from '../_lib/tts';
+import { isTtsRequest, extractTtsText, stripMarkdownForSpeech } from '@/lib/tts-intent';
 import { generateImageViaLocal } from '../_lib/local-image';
 import { extractDocumentText } from '../_lib/document-extract';
 import { resolveAttachments, defaultPromptFor } from '../_lib/attachments';
@@ -67,9 +74,21 @@ function sseResponse(run) {
           closed = true;
         }
       }
+      // Har 15 soniyada "ping" (SSE izohi) — uzoq o'ylash/qidiruv paytida
+      // proksi yoki brauzer ulanishni "jim qoldi" deb uzib qo'ymasligi uchun.
+      // Mijoz faqat "data:" qatorlarini o'qiydi, izohni e'tiborsiz qoldiradi.
+      const heartbeat = setInterval(() => {
+        if (closed) return;
+        try {
+          controller.enqueue(encoder.encode(': ping\n\n'));
+        } catch {
+          closed = true;
+        }
+      }, 15000);
       try {
         await run({ send, isClosed: () => closed });
       } finally {
+        clearInterval(heartbeat);
         if (!closed) {
           closed = true;
           try {
@@ -128,6 +147,14 @@ export async function POST(req) {
 async function handleChatRequest(req) {
   const body = await req.json();
   const { text, image, pdf, document, previousInteractionId, profile: clientProfile, deepThink } = body;
+  // Oxirgi xabarlar (faqat matn) — Gemini ishlamay qolsa tekin zaxira serverga
+  // suhbat konteksti sifatida beriladi va "shuni ovozga aylantir" uchun.
+  const history = Array.isArray(body.history)
+    ? body.history
+        .filter((h) => h && (h.role === 'user' || h.role === 'assistant') && typeof h.content === 'string')
+        .slice(-12)
+        .map((h) => ({ role: h.role, content: h.content.slice(0, 4000) }))
+    : [];
   // Yangi usul: bir nechta biriktirma (inline base64 yoki Vercel Blob URL).
   const files = Array.isArray(body.files) ? body.files.slice(0, 10) : [];
  
@@ -266,6 +293,38 @@ async function handleChatRequest(req) {
     return planPayload;
   }
  
+  // "Ovozga aylantir" / "/ovoz <matn>" — matnni MP3 ovozga aylantirish (v2.4.1).
+  // Ilgari bu so'rov oddiy chatga ketardi va model "ovoz chiqara olmayman" derdi.
+  if (text && !files.length && !image?.data && !pdf?.data && !document?.data && isTtsRequest(text)) {
+    const lastAssistant = [...history].reverse().find((h) => h.role === 'assistant')?.content || '';
+    const { text: rawSpeech, source } = extractTtsText(text, stripMarkdownForSpeech(lastAssistant));
+    if (!rawSpeech) {
+      return sseResponse(async ({ send }) => {
+        send({ type: 'done', text: "Qaysi matnni ovozga aylantiray? Masalan: `/ovoz Assalomu alaykum, do'stlar!`", plan: undefined });
+      });
+    }
+    return sseResponse(async ({ send }) => {
+      try {
+        send({ type: 'status', text: 'Ovoz tayyorlanyapti... 🎙️' });
+        // Foydalanuvchi o'zi yozgan matndagi imlo xatolarini tuzatamiz (AI javobi allaqachon toza).
+        const speechText = source === 'previous' ? rawSpeech.slice(0, 3000) : await polishForSpeech(ai, rawSpeech.slice(0, 3000));
+        const mp3 = await generateSpeechMp3(ai, speechText);
+        const stored = await storeSpeech(mp3, { email });
+        send({
+          type: 'done',
+          text: `Mana, ovozli variant tayyor 🔊\n\n> ${speechText.slice(0, 600).replace(/\n+/g, ' ')}${speechText.length > 600 ? '…' : ''}`,
+          audio: { ...stored, mimeType: 'audio/mpeg', filename: 'toshkentgpt-ovoz.mp3', text: speechText.slice(0, 3000) },
+          plan: applyUsage(),
+        });
+        recordEvent({ channel: 'web', kind: 'ovoz', email, ok: true, ms: Date.now() - startedAt });
+      } catch (error) {
+        console.error('Ovoz yaratishda xato:', error);
+        recordEvent({ channel: 'web', kind: 'ovoz', email, ok: false, ms: Date.now() - startedAt, error: error?.message });
+        send({ type: 'error', message: friendlyAiError(error) });
+      }
+    });
+  }
+
   // "/rasm <tavsif>" — AI orqali rasm chizib berish buyrug'i. Oddiy matn suhbatidan
   // butunlay boshqacha (streaming yo'q) bo'lgani uchun alohida yo'l sifatida ajratilgan.
   const imageCommandMatch = text?.trim().match(IMAGE_COMMAND_RE);
@@ -317,7 +376,33 @@ async function handleChatRequest(req) {
         send({ type: 'chunk', text: 'Internetdan qidirilmoqda... 🔍' });
         const MODEL = effectivePlan.plan ? modelForPlan(effectivePlan.plan) : DEFAULT_MODEL;
         const systemInstruction = buildSystemInstruction(profile, profile?.til);
-        const answer = await withRetry((m) => performWebSearch(ai, m, query, systemInstruction), { model: MODEL });
+        let answer;
+        try {
+          answer = await withRetry((m) => performWebSearch(ai, m, query, systemInstruction), { model: MODEL });
+        } catch (err) {
+          if (!isQuotaError(err)) throw err;
+          // Internet qidiruvi kvotasi yo'q (bepul kalitda Gemini 3 uchun Google Search
+          // berilmaydi) — bilim asosida javob beramiz, foydalanuvchiga ochiq aytamiz.
+          coolDown('tools:google_search', 30 * 60 * 1000);
+          const note = "_(Internet qidiruvi hozir mavjud emas — o'z bilimim asosida javob beryapman.)_\n\n";
+          try {
+            const plain = await withRetry(
+              async (m) => {
+                const r = await ai.models.generateContent({ model: m, contents: `${systemInstruction}\n\nSavol: ${query}` });
+                const t = (r?.text || '').trim();
+                if (!t) throw new Error("Bo'sh javob");
+                return t;
+              },
+              { model: MODEL }
+            );
+            answer = note + plain;
+          } catch (err2) {
+            if (!hasFreeProviders()) throw err2;
+            let out = '';
+            await streamFreeLLM({ messages: buildMessages(systemInstruction, history, query), onDelta: (p) => (out += p) });
+            answer = note + out;
+          }
+        }
         send({ type: 'done', text: answer, plan: applyUsage() });
         recordEvent({ channel: 'web', kind: 'qidir', email, ok: true, ms: Date.now() - startedAt, model: MODEL });
       } catch (error) {
@@ -432,7 +517,8 @@ async function handleChatRequest(req) {
   const wantThinkingSummary = settings?.features?.thinkingSummaries !== false && (deepThink || thinkingLevel !== 'low');
  
   async function openStream(prevId, input, model = MODEL, withTools = true) {
-    return ai.interactions.create({
+    return ai.interactions.create(
+      {
       model,
       input,
       system_instruction: systemInstruction,
@@ -444,7 +530,9 @@ async function handleChatRequest(req) {
         thinking_level: thinkingLevel,
         thinking_summaries: wantThinkingSummary ? 'auto' : undefined,
       },
-    });
+      },
+      NO_SDK_RETRY
+    );
   }
  
   // Oxirgi ~100 belgini har doim "xavfsiz zaxira"da ushlab turamiz — chunki yashirin
@@ -477,24 +565,71 @@ async function handleChatRequest(req) {
  
       // Oqimni ochish: 1) oldingi suhbat ipi bilan, 2) ip eskirgan bo'lsa usiz,
       // 3) vositalar xato bersa ularsiz, 4) model topilmasa standart model.
-      const stream = await withRetry(
-        async (model) => {
-          try {
-            return await openStream(previousInteractionId, input, model, true);
-          } catch (err) {
-            const msg = String(err?.message || err);
-            if (previousInteractionId && /interaction|previous|not found|expired|404/i.test(msg)) {
-              return openStream(null, input, model, true);
+      // Vositalar (internet qidiruvi) shu so'rovda ishlatiladimi — kvota xatosidan
+      // keyin o'chiriladi, keyingi modellar ham ularsiz sinaladi.
+      let useTools = Boolean(tools);
+      let usedModel = MODEL;
+      let stream;
+      try {
+        stream = await withRetry(
+          async (model) => {
+            usedModel = model;
+            try {
+              return await openStream(previousInteractionId, input, model, useTools);
+            } catch (err) {
+              const msg = String(err?.message || err);
+              if (previousInteractionId && /interaction|previous|expired/i.test(msg) && !isQuotaError(err)) {
+                return openStream(null, input, model, useTools);
+              }
+              // Bepul Gemini kalitida Gemini 3 modellari uchun "Google Search" umuman
+              // berilmaydi -> darhol 429. Ilgari bu "So'rovlar juda ko'p" bilan
+              // tugardi. Endi: vositalarsiz qayta va qidiruvni 30 daqiqaga o'chiramiz.
+              if (useTools && (isQuotaError(err) || /tool|google_search|url_context|not supported|400|INVALID_ARGUMENT/i.test(msg))) {
+                console.warn('[AI] vositalar bilan ochilmadi, ularsiz qayta:', msg.slice(0, 300));
+                useTools = false;
+                const s2 = await openStream(previousInteractionId, input, model, false);
+                if (isQuotaError(err)) {
+                  coolDown('tools:google_search', 30 * 60 * 1000);
+                  recordEvent({ channel: 'web', kind: 'chat', email, ok: false, model, error: `google_search kvotasi yo'q (billing kerak): ${msg.slice(0, 160)}` });
+                }
+                return s2;
+              }
+              throw err;
             }
-            if (tools && /tool|google_search|url_context|not supported|400|INVALID_ARGUMENT/i.test(msg)) {
-              console.warn('[AI] vositalar bilan ochilmadi, ularsiz qayta:', msg);
-              return openStream(previousInteractionId, input, model, false);
+          },
+          { model: MODEL, onRetry: (info) => send({ type: 'status', text: retryStatusText(info) }) }
+        );
+      } catch (geminiErr) {
+        // Gemini butunlay ishlamadi (kvota/server). Fayl yo'q bo'lsa — tekin zaxira serverga.
+        if (mediaParts.length || !hasFreeProviders() || /SAFETY|blocked|PROHIBITED/i.test(String(geminiErr?.message))) throw geminiErr;
+        console.warn('[AI] Gemini ishlamadi, tekin zaxira serverga o\'tilmoqda:', String(geminiErr?.message || geminiErr).slice(0, 300));
+        send({ type: 'status', text: "Zaxira serverga o'tyapman..." });
+        const fb = await streamFreeLLM({
+          messages: buildMessages(systemInstruction, history, finalText),
+          isClosed,
+          onDelta: (piece) => {
+            fullText += piece;
+            const safeLen = Math.max(0, fullText.length - SAFE_TAIL);
+            if (safeLen > emittedUpTo) {
+              send({ type: 'chunk', text: fullText.slice(emittedUpTo, safeLen) });
+              emittedUpTo = safeLen;
             }
-            throw err;
-          }
-        },
-        { model: MODEL, onRetry: () => send({ type: 'status', text: 'Server band, qayta urinyapman...' }) }
-      );
+          },
+        });
+        if (isClosed()) return;
+        const { facts: fbFacts, followups: fbFollowups, cleanText: fbClean } = extractHiddenTags(fullText);
+        if (email && Object.keys(fbFacts).length) mergeUserProfile(email, fbFacts).catch(() => {});
+        send({
+          type: 'done',
+          text: fbClean || 'Javob kelmadi.',
+          // Zaxira server Gemini suhbat ipini bilmaydi — eski ipni saqlab qolamiz.
+          interactionId: previousInteractionId || undefined,
+          followups: fbFollowups.length ? fbFollowups : undefined,
+          plan: applyUsage(),
+        });
+        recordEvent({ channel: 'web', kind: 'chat', email, ok: true, ms: Date.now() - startedAt, model: `${fb.provider}:${fb.model}` });
+        return;
+      }
  
       const sources = [];
       const seenUrls = new Set();
@@ -507,6 +642,9 @@ async function handleChatRequest(req) {
         // MUHIM: Interactions API'da chat ID'si event.interaction.id ichida keladi,
         // event.id emas — shu xato tufayli suhbat tarixi hech qachon davom etmagan.
         if (event?.interaction?.id) interactionId = event.interaction.id;
+        if (event?.event_type === 'error') {
+          throw new Error(event.error?.message || event.error?.code || 'Gemini oqimida xato');
+        }
  
         if (event?.event_type === 'step.start') {
           const t = event.step?.type;
@@ -561,7 +699,7 @@ async function handleChatRequest(req) {
         sources: sources.length ? sources : undefined,
         plan: applyUsage(),
       });
-      recordEvent({ channel: 'web', kind: 'chat', email, ok: true, ms: Date.now() - startedAt, model: MODEL });
+      recordEvent({ channel: 'web', kind: 'chat', email, ok: true, ms: Date.now() - startedAt, model: usedModel });
     } catch (error) {
       console.error('API Error:', error);
       recordEvent({ channel: 'web', kind: 'chat', email, ok: false, ms: Date.now() - startedAt, model: MODEL, error: error?.message });

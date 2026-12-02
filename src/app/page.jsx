@@ -290,7 +290,15 @@ function ToshkentGPT({ user }) {
       const next = prev.some((s) => s.id === session.id)
         ? prev.map((s) => (s.id === session.id ? session : s))
         : [session, ...prev];
-      saveJSON(SESSIONS_KEY, next);
+      // localStorage ~5 MB: katta ovoz (base64 MP3) tarixga yozilmaydi — aks holda
+      // butun suhbatlar ro'yxati saqlanmay qolardi. Havola (Blob URL) saqlanadi;
+      // base64 bo'lsa, keyin "🔊" bosilganda qayta yaratiladi.
+      const slim = next.map((s) =>
+        s.messages?.some((m) => m.audio?.base64)
+          ? { ...s, messages: s.messages.map((m) => (m.audio?.base64 ? { ...m, audio: { ...m.audio, base64: undefined } } : m)) }
+          : s
+      );
+      saveJSON(SESSIONS_KEY, slim);
       return next;
     });
     localStorage.setItem(ACTIVE_KEY, session.id);
@@ -570,10 +578,19 @@ function ToshkentGPT({ user }) {
       const controller = new AbortController();
       abortRef.current = controller;
  
+      // Oxirgi xabarlar (faqat matn) — Gemini ishlamasa zaxira server suhbatni
+      // davom ettirishi va "shuni ovozga aylantir" ishlashi uchun.
+      const history = (session.messages || [])
+        .filter((m) => m.id !== assistantId && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
+        .slice(-12)
+        .map((m) => ({ role: m.role, content: m.content.slice(0, 4000) }));
+      if (history.length && history[history.length - 1].role === 'user' && history[history.length - 1].content === finalText) history.pop();
+
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          history,
           text: finalText,
           files: files || [],
           image: imagePayload,
@@ -645,6 +662,7 @@ function ToshkentGPT({ user }) {
                       content: finalContent,
                       image: evt.image || m.image,
                       file: evt.file || m.file,
+                      audio: evt.audio || m.audio,
                       followups: evt.followups || [],
                       sources: evt.sources || [],
                       time: new Date().toISOString(),
@@ -840,6 +858,22 @@ function ToshkentGPT({ user }) {
     audioRef.current?.pause();
     setSpeakingId(null);
  
+    // "Ovozga aylantir" javobi — tayyor MP3 bor bo'lsa, o'shani ijro etamiz.
+    if (msg.audio?.url) {
+      audioRef.current?.pause();
+      const audio = new Audio(msg.audio.url);
+      audioRef.current = audio;
+      audio.onended = () => setSpeakingId(null);
+      audio.onerror = () => setSpeakingId(null);
+      setSpeakingId(msg.id);
+      audio.play().catch(() => setSpeakingId(null));
+      return;
+    }
+    if (msg.audio?.base64) {
+      playAudio(msg.id, msg.audio.base64);
+      return;
+    }
+
     // Avval yaratilgan bo'lsa, qayta so'ramaymiz — keshdan darhol ijro etamiz.
     const cached = audioCache[msg.id];
     if (cached) {
@@ -852,7 +886,7 @@ function ToshkentGPT({ user }) {
       const res = await fetch('/api/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: stripMarkdown(msg.content).slice(0, 2000) }),
+        body: JSON.stringify({ text: (msg.audio?.text || stripMarkdown(msg.content)).slice(0, 3000) }),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.audio) throw new Error(data?.error || "Ovoz yaratib bo'lmadi.");

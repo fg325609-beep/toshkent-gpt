@@ -88,7 +88,7 @@ export default function StartScreen({ hero, firstName, onCommandPick, onSuggesti
         <div className="tg-rise mt-7 w-full">{children}</div>
 
         {/* Imkoniyat kartalari */}
-        <div className="tg-rise mt-5 grid w-full grid-cols-2 gap-2 sm:grid-cols-5 [animation-delay:80ms]">
+        <div className="tg-rise mt-5 grid w-full grid-cols-2 gap-2 sm:grid-cols-3 [animation-delay:80ms]">
           {COMMANDS.map((cmd) => {
             const Icon = cmd.icon;
             return (

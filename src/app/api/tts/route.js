@@ -1,6 +1,7 @@
 import { GoogleGenAI } from '@google/genai';
 import { auth } from '@/auth';
 import { generateSpeechMp3 } from '../_lib/tts';
+import { friendlyAiError } from '../_lib/ai-generation';
  
 const API_KEY = process.env.GEMINI_API_KEY;
  
@@ -18,8 +19,8 @@ export async function POST(req) {
   if (!text) {
     return Response.json({ error: "Matn kiritilmadi." }, { status: 400 });
   }
-  if (text.length > 2000) {
-    return Response.json({ error: "Matn juda uzun (2000 belgidan oshmasin)." }, { status: 400 });
+  if (text.length > 3000) {
+    return Response.json({ error: "Matn juda uzun (3000 belgidan oshmasin)." }, { status: 400 });
   }
  
   try {
@@ -28,6 +29,6 @@ export async function POST(req) {
     return Response.json({ audio: audioBase64, mimeType: 'audio/mpeg' });
   } catch (err) {
     console.error('TTS xatosi:', err);
-    return Response.json({ error: err.message || 'Ovoz yaratishda xatolik yuz berdi.' }, { status: 500 });
+    return Response.json({ error: friendlyAiError(err) }, { status: 500 });
   }
 }

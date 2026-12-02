@@ -21,6 +21,10 @@ const FAQ = [
     a: 'Chatga "/rasm <nima chizish kerak>" deb yozing — masalan "/rasm gitara chalayotgan mushuk". Bot AI orqali shu tavsifga mos rasm chizib beradi.',
   },
   {
+    q: 'Matnni ovozga qanday aylantiraman?',
+    a: 'Chatga "/ovoz <matn>" deb yozing yoki oddiy qilib "... shu so\'zni ovozga aylantirib ber" deng — bot MP3 ovoz tayyorlaydi, chatning o\'zida tinglaysiz va yuklab olasiz. Har bir AI javobi ostidagi 🔊 tugmasi ham javobni ovozda o\'qib beradi. Telegram botda ham /ovoz ishlaydi.',
+  },
+  {
     q: '/prezentatsiya buyrug\'i qanday ishlaydi?',
     a: '"/prezentatsiya <mavzu>" deb yozsangiz, bot mavzu bo\'yicha to\'liq PowerPoint (.pptx) fayl tayyorlab, yuklab olish havolasini beradi.',
   },
