@@ -8,10 +8,10 @@ import { withRetry } from './ai-generation';
 // ishlatiladi: BARCHA foydalanuvchilar uchun BIR XIL, doimiy ovoz.
 // ============================================================
  
-const TTS_MODEL = process.env.GEMINI_TTS_MODEL || 'gemini-3.1-flash-tts-preview';
+const TTS_MODEL = process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-tts';
 // Zaxira ovoz modellari — har birining bepul kvotasi alohida (v2.4.1).
 const TTS_CHAIN = [
-  ...new Set([TTS_MODEL, 'gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts', ...(process.env.GEMINI_TTS_FALLBACK_MODELS || '').split(',')]),
+  ...new Set([TTS_MODEL, 'gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts', 'gemini-3.1-flash-tts-preview', ...(process.env.GEMINI_TTS_FALLBACK_MODELS || '').split(',')]),
 ]
   .map((x) => x.trim())
   .filter(Boolean);
@@ -95,7 +95,7 @@ export async function generateSpeechMp3(ai, text, styleHint) {
 export async function polishForSpeech(ai, text) {
   const raw = String(text || '').trim();
   if (!raw || raw.length > 1500) return raw;
-  const lite = process.env.GEMINI_MODEL_LITE || 'gemini-3.1-flash-lite';
+  const lite = process.env.GEMINI_MODEL_LITE || 'gemini-3.5-flash-lite';
   try {
     const polished = await Promise.race([
       withRetry(

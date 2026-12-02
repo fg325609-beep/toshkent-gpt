@@ -3,9 +3,8 @@
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
-import { ArrowLeft, FileText, Download, Inbox } from 'lucide-react';
-import GirihPattern from '@/components/GirihPattern';
+import { FileText, Download, Inbox, FolderOpen, Image as ImageIcon, AudioLines } from 'lucide-react';
+import { PageShell, PageHero, Segmented, EmptyState, InlineLoader, Card } from '@/components/ui/kit';
 import { storageKey, loadJSON } from '@/lib/storage';
  
 // ============================================================
@@ -60,6 +59,18 @@ export default function FayllarPage() {
             time: msg.time,
           });
         }
+        // v2.5.0: "ovozga aylantir" natijalari (MP3).
+        if (msg.audio?.url || msg.audio?.base64) {
+          collected.push({
+            id: `${msg.id}-audio`,
+            kind: 'audio',
+            source: 'Bot yaratgan',
+            name: msg.audio.filename || 'ovoz.mp3',
+            dataUrl: msg.audio.url || `data:${msg.audio.mimeType || 'audio/mpeg'};base64,${msg.audio.base64}`,
+            sessionTitle: s.title,
+            time: msg.time,
+          });
+        }
         if (msg.file?.base64) {
           collected.push({
             id: msg.id,
@@ -88,66 +99,81 @@ export default function FayllarPage() {
     document.body.removeChild(a);
   }
  
+  const [filter, setFilter] = useState('all');
+
   if (status !== 'authenticated') return null;
- 
+
+  const visible = filter === 'all' ? items : items.filter((x) => x.kind === filter);
+  const counts = {
+    image: items.filter((x) => x.kind === 'image').length,
+    file: items.filter((x) => x.kind === 'file').length,
+    audio: items.filter((x) => x.kind === 'audio').length,
+  };
+
   return (
-    <div className="relative min-h-dvh bg-[var(--tg-bg)] text-[var(--tg-text-1)]">
-      <GirihPattern />
- 
-      <header className="relative z-10 flex items-center gap-3 border-b border-[var(--tg-border)] bg-[var(--tg-bg)]/90 px-4 py-3 backdrop-blur sm:px-6">
-        <Link
-          href="/"
-          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-[var(--tg-border)] text-[var(--tg-text-2)] transition hover:border-[var(--tg-border-strong)] hover:bg-[var(--tg-hover)]"
-        >
-          <ArrowLeft size={17} />
-        </Link>
-        <h1 className="text-base font-bold">Fayllar tarixi</h1>
-      </header>
- 
-      <main className="relative z-10 mx-auto max-w-lg px-4 py-8 sm:px-6">
-        {!loaded && <p className="text-sm text-[var(--tg-text-3)]">Yuklanmoqda...</p>}
- 
-        {loaded && items.length === 0 && (
-          <div className="flex flex-col items-center py-12 text-center">
-            <Inbox size={28} className="mb-3 text-[var(--tg-text-4)]" />
-            <p className="text-sm text-[var(--tg-text-3)]">
-              Hozircha fayl yoʻq — yuklagan yoki bot yaratgan rasm/prezentatsiyalar shu yerda koʻrinadi.
-            </p>
-          </div>
-        )}
- 
-        {loaded && items.length > 0 && (
-          <div className="space-y-2">
-            {items.map((item) => (
-              <div
-                key={item.id}
-                className="flex items-center gap-3 rounded-xl border border-[var(--tg-border)] bg-[var(--tg-surface)] p-3"
-              >
-                {item.kind === 'image' ? (
-                  <img src={item.dataUrl} alt="" className="h-12 w-12 flex-shrink-0 rounded-lg object-cover" />
-                ) : (
-                  <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-lg bg-[var(--tg-hover)]">
-                    <FileText size={20} className="text-[var(--tg-text-3)]" />
+    <PageShell title="Fayllar tarixi" subtitle="Yuklangan va AI yaratgan fayllar" back="/sozlamalar" width="lg">
+      <PageHero icon={FolderOpen} tone="orange" title="Barcha fayllaringiz bir joyda" text="Suhbatlarda yuklagan rasmlaringiz va ToshkentGPT yaratgan rasm, prezentatsiya va ovozlar." />
+
+      {!loaded && <InlineLoader />}
+
+      {loaded && items.length === 0 && (
+        <EmptyState icon={Inbox} title="Hozircha fayl yoʻq" text="Yuklagan yoki bot yaratgan rasm, prezentatsiya va ovozlar shu yerda koʻrinadi." />
+      )}
+
+      {loaded && items.length > 0 && (
+        <>
+          <Segmented
+            ariaLabel="Fayl turi"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: 'all', label: `Hammasi (${items.length})` },
+              { value: 'image', label: `Rasmlar (${counts.image})` },
+              { value: 'file', label: `Fayllar (${counts.file})` },
+              { value: 'audio', label: `Ovozlar (${counts.audio})` },
+            ]}
+          />
+
+          {visible.length === 0 ? (
+            <EmptyState icon={Inbox} title="Bu turdagi fayl yoʻq" />
+          ) : (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+              {visible.map((item) => (
+                <Card key={item.id} interactive className="group flex flex-col overflow-hidden">
+                  <div className="relative aspect-[4/3] w-full overflow-hidden bg-[var(--tg-hover)]">
+                    {item.kind === 'image' ? (
+                      <img src={item.dataUrl} alt={item.name} className="h-full w-full object-cover transition duration-300 group-hover:scale-105" loading="lazy" />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center">
+                        <span className={`tg-chip ${item.kind === 'audio' ? 'tg-chip-rose' : 'tg-chip-sky'} h-14 w-14 rounded-2xl`}>
+                          {item.kind === 'audio' ? <AudioLines size={24} /> : <FileText size={24} />}
+                        </span>
+                      </div>
+                    )}
+                    <button
+                      onClick={() => download(item)}
+                      aria-label={`${item.name} — yuklab olish`}
+                      className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-xl bg-black/55 text-white opacity-100 backdrop-blur transition hover:bg-black/70 sm:opacity-0 sm:group-hover:opacity-100"
+                    >
+                      <Download size={15} />
+                    </button>
                   </div>
-                )}
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-[var(--tg-text-1)]">{item.name}</p>
-                  <p className="truncate text-[11px] text-[var(--tg-text-4)]">
-                    {item.source} · {item.sessionTitle} · {item.time ? new Date(item.time).toLocaleDateString('uz-UZ') : ''}
-                  </p>
-                </div>
-                <button
-                  onClick={() => download(item)}
-                  className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg text-[var(--tg-text-3)] transition hover:bg-[var(--tg-hover)] hover:text-[var(--tg-text-1)]"
-                >
-                  <Download size={15} />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </main>
-    </div>
+                  <div className="min-w-0 p-3">
+                    <p className="flex items-center gap-1.5 truncate text-[13px] font-medium">
+                      {item.kind === 'image' && <ImageIcon size={12} className="flex-shrink-0 text-[var(--tg-text-4)]" />}
+                      <span className="truncate">{item.name}</span>
+                    </p>
+                    <p className="mt-0.5 truncate text-[11px] text-[var(--tg-text-4)]">
+                      {item.source} · {item.time ? new Date(item.time).toLocaleDateString('uz-UZ') : ''}
+                    </p>
+                    {item.kind === 'audio' && <audio controls preload="none" src={item.dataUrl} className="mt-2 h-8 w-full" />}
+                  </div>
+                </Card>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </PageShell>
   );
 }
- 

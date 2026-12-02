@@ -1,5 +1,5 @@
 import { auth } from '@/auth';
-import { getUserState, resolveEffectivePlan, getUsageWindow, recordUsage, saveUserState } from '../_lib/user-plan';
+import { getUserState, resolveEffectivePlan, getUsageWindow, incrementUsage } from '../_lib/user-plan';
 import { submitVideoJob, checkVideoJob } from '@/lib/ai-video';
 import { getSettings } from '../_lib/settings';
 import { recordEvent } from '../_lib/stats';
@@ -60,8 +60,7 @@ export async function POST(req) {
     const { requestId, model } = await submitVideoJob({ imageDataUrl, prompt, duration });
  
     // So'rov muvaffaqiyatli navbatga tushgach limitdan bittasini yechamiz.
-    recordUsage(state, undefined);
-    saveUserState(email, state).catch((err) => console.error('Limit saqlashda xato:', err));
+    await incrementUsage(email, undefined).catch((err) => console.error('Limit saqlashda xato:', err));
  
     recordEvent({ channel: 'web', kind: 'video', email, ok: true });
     return Response.json({ requestId, model });

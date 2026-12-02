@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import GirihPattern from '@/components/GirihPattern';
+import { Sparkles, ImageIcon, Film, Presentation, FileText, Clapperboard, Mic, Globe, Cloud } from 'lucide-react';
+import { PageShell, Card } from '@/components/ui/kit';
  
 // ============================================================
 // SEO sahifasi — "ToshkentGPT nima?"
@@ -39,7 +40,7 @@ const IMKONIYATLAR = [
   },
   {
     sarlavha: 'Hujjat, rasm, video va audio',
-    matn: 'PDF, Word, Excel, rasm, video va audio fayllarni (500 MB gacha) yuklab, ular haqida savol berishingiz mumkin — video va audioni ham koʻradi, eshitadi.',
+    matn: 'PDF, Word, Excel, rasm, video va audio fayllarni (bir necha GB gacha) yuklab, ular haqida savol berishingiz mumkin — video va audioni ham koʻradi, eshitadi.',
   },
   {
     sarlavha: 'Podkast → klip',
@@ -47,9 +48,20 @@ const IMKONIYATLAR = [
   },
   {
     sarlavha: 'Ovozli muloqot',
-    matn: 'Yozish oʻrniga gapirishingiz, javobni esa ovozda eshitishingiz mumkin.',
+    matn: 'Yozish oʻrniga gapirishingiz, javobni esa ovozda eshitishingiz, istalgan matnni MP3 ovozga aylantirishingiz mumkin.',
+  },
+  {
+    sarlavha: 'Internetdan qidiruv',
+    matn: 'Yangiliklar, narxlar, kurslar — kerak boʻlsa oʻzi qidiradi va manbalarini koʻrsatadi.',
+  },
+  {
+    sarlavha: 'Hamma qurilmada bir xil',
+    matn: 'Suhbatlar tarixi bulutda saqlanadi: telefon va kompyuterda bir xil. Javob esa ilovadan chiqib ketsangiz ham yozilaveradi.',
   },
 ];
+
+const ICONS = [Sparkles, ImageIcon, Film, Presentation, FileText, Clapperboard, Mic, Globe, Cloud];
+const TONES = ['gold', 'violet', 'rose', 'teal', 'sky', 'orange', 'lime', 'sky', 'teal'];
  
 const SAVOLLAR = [
   {
@@ -76,67 +88,78 @@ const SAVOLLAR = [
  
 export default function ToshkentGptNimaPage() {
   return (
-    <div className="relative min-h-dvh bg-[var(--tg-bg)] text-[var(--tg-text-1)]">
-      <GirihPattern />
- 
-      <main className="relative z-10 mx-auto max-w-2xl px-4 py-12 sm:px-6">
-        <h1 className="mb-4 text-2xl font-bold sm:text-3xl">ToshkentGPT nima?</h1>
- 
-        <p className="mb-5 text-sm leading-relaxed text-[var(--tg-text-2)]">
-          <b>ToshkentGPT</b> — oʻzbek tilida gaplashadigan sunʼiy intellekt (AI) yordamchisi. U boshqa
-          chatbotlardan farqli oʻlaroq quruq, kitobiy tilda emas, balki tirik, samimiy va hazilkash
-          toshkentcha uslubda javob beradi. Savolingizga javob topish, matn yozish, rasm va video
-          yaratish, prezentatsiya tayyorlash — bularning hammasi bitta joyda.
+    <PageShell title="ToshkentGPT nima?" subtitle="Oʻzbek tilida AI yordamchi" back="/" width="lg">
+      <section className="pt-2 text-center">
+        <h1 className="text-[30px] font-extrabold leading-tight tracking-tight sm:text-[40px]">
+          <span className="tg-gradient-text">ToshkentGPT nima?</span>
+        </h1>
+        <p className="mx-auto mt-4 max-w-2xl text-[15px] leading-relaxed text-[var(--tg-text-2)]">
+          <b>ToshkentGPT</b> — oʻzbek tilida gaplashadigan sunʼiy intellekt (AI) yordamchisi. U quruq, kitobiy tilda emas, balki tirik, samimiy
+          va hazilkash toshkentcha uslubda javob beradi. Savolingizga javob topish, matn yozish, rasm va video yaratish, prezentatsiya
+          tayyorlash — hammasi bitta joyda.
         </p>
- 
-        <p className="mb-8 text-sm leading-relaxed text-[var(--tg-text-2)]">
-          ToshkentGPT brauzerda ham, telefonda ilova sifatida ham ishlaydi va foydalanish uchun
-          Google hisobingiz bilan kirish kifoya.
+        <p className="mx-auto mt-3 max-w-2xl text-[14px] leading-relaxed text-[var(--tg-text-3)]">
+          Brauzerda ham, telefonda ilova sifatida ham ishlaydi — Google hisobingiz bilan kirish kifoya.
         </p>
- 
-        <Link
-          href="/"
-          className="mb-12 inline-flex items-center rounded-lg bg-gradient-to-r from-[var(--tg-logo-grad-start)] to-[var(--tg-logo-grad-end)] px-5 py-2.5 text-sm font-semibold text-black transition hover:opacity-90"
-        >
-          ToshkentGPT bilan suhbatni boshlash
+        <Link href="/" className="tg-btn tg-btn-primary mt-6 inline-flex h-12 px-6 text-[15px]">
+          <span className="relative">ToshkentGPT bilan suhbatni boshlash</span>
         </Link>
- 
-        <h2 className="mb-4 mt-4 text-xl font-bold">ToshkentGPT nimalar qila oladi?</h2>
-        <div className="mb-12 space-y-5">
-          {IMKONIYATLAR.map((item) => (
-            <section key={item.sarlavha}>
-              <h3 className="mb-1 text-base font-semibold">{item.sarlavha}</h3>
-              <p className="text-sm leading-relaxed text-[var(--tg-text-2)]">{item.matn}</p>
-            </section>
+      </section>
+
+      <section>
+        <h2 className="mb-4 text-[20px] font-bold">ToshkentGPT nimalar qila oladi?</h2>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {IMKONIYATLAR.map((item, i) => (
+            <Card key={item.sarlavha} interactive className="flex gap-3.5 p-4">
+              {(() => {
+                // Server komponentidan client komponentiga funksiya (ikonka) berib bo'lmaydi —
+                // ikonka shu yerning o'zida chiziladi.
+                const Icon = ICONS[i % ICONS.length];
+                return (
+                  <span className={`tg-chip tg-chip-${TONES[i % TONES.length]} h-10 w-10 flex-shrink-0`}>
+                    <Icon size={20} />
+                  </span>
+                );
+              })()}
+              <div className="min-w-0">
+                <h3 className="text-[15px] font-semibold">{item.sarlavha}</h3>
+                <p className="mt-1 text-[13px] leading-relaxed text-[var(--tg-text-3)]">{item.matn}</p>
+              </div>
+            </Card>
           ))}
         </div>
- 
-        <h2 className="mb-4 text-xl font-bold">Koʻp beriladigan savollar</h2>
-        <div className="mb-12 space-y-5">
+      </section>
+
+      <section>
+        <h2 className="mb-4 text-[20px] font-bold">Koʻp beriladigan savollar</h2>
+        <div className="tg-group">
           {SAVOLLAR.map((item) => (
-            <section key={item.savol}>
-              <h3 className="mb-1 text-base font-semibold">{item.savol}</h3>
-              <p className="text-sm leading-relaxed text-[var(--tg-text-2)]">{item.javob}</p>
-            </section>
+            <div key={item.savol} className="px-5 py-4">
+              <h3 className="text-[15px] font-semibold">{item.savol}</h3>
+              <p className="mt-1 text-[13.5px] leading-relaxed text-[var(--tg-text-3)]">{item.javob}</p>
+            </div>
           ))}
         </div>
- 
-        <nav className="flex flex-wrap gap-4 border-t border-[var(--tg-border)] pt-6 text-sm text-[var(--tg-text-3)]">
-          <Link href="/" className="hover:text-[var(--tg-text-1)]">
-            Bosh sahifa
-          </Link>
-          <Link href="/yordam" className="hover:text-[var(--tg-text-1)]">
-            Yordam
-          </Link>
-          <Link href="/maxfiylik-siyosati" className="hover:text-[var(--tg-text-1)]">
-            Maxfiylik siyosati
-          </Link>
-          <Link href="/foydalanish-shartlari" className="hover:text-[var(--tg-text-1)]">
-            Foydalanish shartlari
-          </Link>
-        </nav>
-      </main>
- 
+      </section>
+
+      <nav className="flex flex-wrap justify-center gap-x-5 gap-y-2 border-t border-[var(--tg-border)] pt-6 text-[13px] text-[var(--tg-text-3)]">
+        <Link href="/" className="hover:text-[var(--tg-text-1)]">
+          Bosh sahifa
+        </Link>
+        <Link href="/yordam" className="hover:text-[var(--tg-text-1)]">
+          Yordam
+        </Link>
+        <Link href="/tariflar" className="hover:text-[var(--tg-text-1)]">
+          Tariflar
+        </Link>
+        <Link href="/maxfiylik-siyosati" className="hover:text-[var(--tg-text-1)]">
+          Maxfiylik siyosati
+        </Link>
+        <Link href="/foydalanish-shartlari" className="hover:text-[var(--tg-text-1)]">
+          Foydalanish shartlari
+        </Link>
+      </nav>
+
       {/* Google savol-javoblarni qidiruv natijalarida koʻrsatishi uchun. */}
       <script
         type="application/ld+json"
@@ -152,7 +175,6 @@ export default function ToshkentGptNimaPage() {
           }),
         }}
       />
-    </div>
+    </PageShell>
   );
 }
- 

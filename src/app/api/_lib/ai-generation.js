@@ -71,7 +71,16 @@ export function extractHiddenTags(rawText) {
 // bot va ovozli rejim HAMMASI shu ikkita funksiyadan foydalanadi (ilgari
 // har birida alohida nusxasi bor edi).
 // ============================================================
-export const DEFAULT_MODEL = process.env.GEMINI_MODEL || 'gemini-3.6-flash';
+// v2.5.0: eng yangi barqaror Flash modeli (Google modellar sahifasi, 2026-dekabr).
+// Bepul limiti tugasa withRetry zanjiri darhol keyingi modelga o'tadi.
+export const DEFAULT_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+
+/**
+ * Bitta javobning maksimal uzunligi (fikrlash tokenlari ham shunga kiradi).
+ * v2.4 da 8192 edi — "Pro Max" yuqori fikrlashda uzun javob yarmida uzilib
+ * qolardi. Gemini 3.x Flash 65 536 tagacha chiqarishga ruxsat beradi.
+ */
+export const MAX_OUTPUT_TOKENS = Math.max(1024, Number(process.env.AI_MAX_OUTPUT_TOKENS || 65536));
 
 /** Har bir tarif uchun alohida model belgilanishi mumkin (masalan GEMINI_MODEL_MAX). */
 export function modelForPlan(plan) {
@@ -144,7 +153,10 @@ export function isCooling(key) {
  * Zaxira modellar ro'yxati (vergul bilan). Har birining bepul kvotasi alohida.
  * Standart: Google narxlar sahifasida bepul tarifi bor modellar.
  */
-const FALLBACK_MODELS = (process.env.GEMINI_FALLBACK_MODELS || 'gemini-3.5-flash,gemini-3.1-flash-lite,gemini-3-flash-preview')
+const FALLBACK_MODELS = (
+  process.env.GEMINI_FALLBACK_MODELS ||
+  'gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite'
+)
   .split(',')
   .map((x) => x.trim())
   .filter(Boolean);
@@ -235,10 +247,13 @@ export function autoToolsForPlan(planId, settings) {
   if (settings && settings.features && settings.features.autoTools === false) return undefined;
   const plans = (process.env.AUTO_TOOLS_PLANS || 'pro,max,promax').split(',').map((x) => x.trim());
   if (!plans.includes(planId)) return undefined;
+  // v2.5.0: "kod bajarish" (Python sandbox) — hisob-kitob, jadval, tahlilni AI
+  // o'zi kod yozib, ishga tushirib aniq natija beradi. Bepul tarifda ham tekin.
+  const codeExec = process.env.AUTO_CODE_EXECUTION !== '0' ? [{ type: 'code_execution' }] : [];
   // Internet qidiruvi kvotasi tugagan bo'lsa (bepul Gemini kalitida Gemini 3
-  // modellari uchun Google Search umuman yo'q -> 429), bir muddat vositasiz ishlaymiz.
-  if (isCooling('tools:google_search')) return undefined;
-  return [{ type: 'google_search' }, { type: 'url_context' }];
+  // modellari uchun Google Search umuman yo'q -> 429), bir muddat qidiruvsiz ishlaymiz.
+  if (isCooling('tools:google_search')) return codeExec.length ? codeExec : undefined;
+  return [{ type: 'google_search' }, { type: 'url_context' }, ...codeExec];
 }
 
 // Qadam (step) turiga qarab foydalanuvchiga ko'rsatiladigan holat matni.

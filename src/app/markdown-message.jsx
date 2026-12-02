@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
@@ -87,11 +87,17 @@ function CodeBlock({ lang, code, children }) {
   );
 }
 
-export default function MarkdownMessage({ content }) {
+// Kod ranglash (highlight.js) og'ir — javob OQAYOTGAN paytda o'chiriladi va
+// javob tugagach bir marta qo'llanadi (v2.5.0, uzun javoblarda sahifa qotmasligi uchun).
+const PLUGINS_FULL = [[rehypeHighlight, { detect: false, ignoreMissing: true }]];
+const PLUGINS_LIGHT = [];
+const REMARK = [remarkGfm];
+
+function MarkdownMessage({ content, streaming = false }) {
   return (
     <ReactMarkdown
-      remarkPlugins={[remarkGfm]}
-      rehypePlugins={[[rehypeHighlight, { detect: false, ignoreMissing: true }]]}
+      remarkPlugins={REMARK}
+      rehypePlugins={streaming ? PLUGINS_LIGHT : PLUGINS_FULL}
       components={{
         pre({ children }) {
           // <pre> ichidagi <code> elementi (hljs sinflari bilan) — uni o'zimiz
@@ -175,3 +181,5 @@ export default function MarkdownMessage({ content }) {
     </ReactMarkdown>
   );
 }
+
+export default memo(MarkdownMessage);

@@ -1,5 +1,5 @@
 import { auth } from '@/auth';
-import { getUserState, resolveEffectivePlan, getUsageWindow, recordUsage, saveUserState } from '../_lib/user-plan';
+import { getUserState, resolveEffectivePlan, getUsageWindow, incrementUsage } from '../_lib/user-plan';
 import { touchUser } from '../_lib/admin';
 import { getSettings } from '../_lib/settings';
 import { recordEvent } from '../_lib/stats';
@@ -115,8 +115,7 @@ export async function POST(req) {
     }
 
     touchUser(email, { name: session.user.name, image: session.user.image }).catch(() => {});
-    recordUsage(state, undefined);
-    saveUserState(email, state).catch((err) => console.error('Limit saqlashda xato:', err));
+    await incrementUsage(email, undefined).catch((err) => console.error('Limit saqlashda xato:', err));
     recordEvent({ channel: 'klip', kind: 'klip', email, ok: true });
 
     return Response.json({ requestId: data.requestId });

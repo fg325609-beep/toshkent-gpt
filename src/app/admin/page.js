@@ -754,7 +754,7 @@ function ErrorsSection() {
 const DEFAULT_APP_SETTINGS = {
   announcement: { text: '', level: 'info', link: '', until: null, enabled: false },
   maintenance: { enabled: false, message: '' },
-  features: { autoTools: true, followups: true, thinkingSummaries: true, clips: true, videoAi: true, imageGen: true },
+  features: { autoTools: true, followups: true, thinkingSummaries: true, clips: true, videoAi: true, imageGen: true, cloudSync: true, shareLinks: true },
   limits: { maxUploadMb: 5120 },
 };
 
@@ -777,6 +777,8 @@ const FEATURE_OPTIONS = [
   { id: 'clips', label: 'Podkast → klip', hint: '/klip sahifasi — uzun videodan qisqa subtitrli kliplar' },
   { id: 'videoAi', label: 'Rasm → video', hint: 'AI yordamida rasmdan qisqa video yaratish' },
   { id: 'imageGen', label: 'Rasm chizish', hint: '/rasm buyrugʻi — AI orqali rasm yaratish' },
+  { id: 'cloudSync', label: 'Bulutda saqlash', hint: 'Suhbatlar tarixi telefon va kompyuterda bir xil (Redis)' },
+  { id: 'shareLinks', label: 'Suhbatni ulashish', hint: 'Foydalanuvchi suhbatni ommaviy havola bilan ulasha oladi' },
 ];
 
 function AnnouncementPreview({ announcement }) {
@@ -1158,6 +1160,7 @@ function Dashboard() {
   const [expandedEmail, setExpandedEmail] = useState(null);
  
   const [requests, setRequests] = useState([]);
+  const [orders, setOrders] = useState([]);
   const [requestsLoading, setRequestsLoading] = useState(true);
   const [approvingId, setApprovingId] = useState(null);
  
@@ -1306,6 +1309,7 @@ function Dashboard() {
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || 'Xatolik');
       setRequests(data.requests || []);
+      setOrders(data.orders || []);
     } catch {
       // jim
     } finally {
@@ -1751,6 +1755,33 @@ function Dashboard() {
  
           {!requestsLoading && requests.length === 0 && (
             <p className="text-sm text-[var(--tg-text-3)]">Hozircha kutilayotgan soʻrov yoʻq.</p>
+          )}
+
+          {orders.length > 0 && (
+            <div className="mb-4 rounded-xl border border-[var(--tg-border)] bg-[var(--tg-surface)] p-3">
+              <p className="mb-2 text-xs font-semibold text-[var(--tg-text-2)]">Avtomatik toʻlovlar (Payme / Click) — tarif oʻzi yoqiladi</p>
+              <ul className="divide-y divide-[var(--tg-border)] text-xs">
+                {orders.map((o) => (
+                  <li key={o.id} className="flex items-center justify-between gap-2 py-1.5">
+                    <span className="min-w-0 truncate">
+                      <b>{o.planName}</b> · {o.email}
+                      <span className="text-[var(--tg-text-4)]"> · {new Date(o.paidAt || o.createdAt).toLocaleString('uz-UZ')}</span>
+                    </span>
+                    <span
+                      className={`flex-shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        o.status === 'paid'
+                          ? 'bg-[rgba(47,158,150,0.15)] text-[#2F9E96]'
+                          : o.status === 'cancelled'
+                            ? 'bg-[rgba(248,113,113,0.12)] text-[#F87171]'
+                            : 'bg-[var(--tg-hover-strong)] text-[var(--tg-text-3)]'
+                      }`}
+                    >
+                      {o.provider === 'click' ? 'Click' : 'Payme'} · {o.status === 'paid' ? `${Number(o.amount).toLocaleString('uz-UZ')} soʻm` : o.status === 'cancelled' ? 'bekor' : 'kutilmoqda'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
  
           <ul className="space-y-2">

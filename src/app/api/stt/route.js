@@ -9,7 +9,7 @@ import { auth } from '@/auth';
 // ============================================================
  
 const API_KEY = process.env.GEMINI_API_KEY;
-const DEFAULT_MODEL = process.env.GEMINI_MODEL || 'gemini-3.6-flash';
+const DEFAULT_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
  
 export async function POST(req) {
   const session = await auth();

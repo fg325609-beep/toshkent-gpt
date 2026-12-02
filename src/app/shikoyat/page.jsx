@@ -3,20 +3,26 @@
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
-import { ArrowLeft, Send, Check } from 'lucide-react';
+import { Send, Check, MessageSquareHeart, Bug, Lightbulb, Heart } from 'lucide-react';
 import { LinkedinGlyph, InstagramGlyph } from '@/components/icons/BrandIcons';
-import GirihPattern from '@/components/GirihPattern';
+import { PageShell, PageHero, Card, Button, Segmented } from '@/components/ui/kit';
 
 // ============================================================
-// "Shikoyat va takliflar" — avval oyna (modal) edi, endi alohida
-// manzilli sahifa (/shikoyat).
+// "Shikoyat va takliflar" — xabar bevosita ishlab chiquvchiga yetadi.
+// v2.5.0: yangi dizayn + xabar turi (taklif / xatolik / minnatdorchilik).
 // ============================================================
+const KINDS = [
+  { value: 'taklif', label: 'Taklif', icon: Lightbulb, prefix: '💡 Taklif' },
+  { value: 'xato', label: 'Xatolik', icon: Bug, prefix: '🐞 Xatolik' },
+  { value: 'rahmat', label: 'Rahmat', icon: Heart, prefix: '❤️ Minnatdorchilik' },
+];
+
 export default function ShikoyatPage() {
   const { status } = useSession();
   const router = useRouter();
 
   const [message, setMessage] = useState('');
+  const [kind, setKind] = useState('taklif');
   const [feedbackStatus, setFeedbackStatus] = useState('idle'); // idle | sending | sent | error
 
   useEffect(() => {
@@ -30,10 +36,11 @@ export default function ShikoyatPage() {
 
     setFeedbackStatus('sending');
     try {
+      const prefix = KINDS.find((k) => k.value === kind)?.prefix;
       const res = await fetch('/api/feedback', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: text }),
+        body: JSON.stringify({ message: prefix ? `${prefix}: ${text}` : text }),
       });
       if (!res.ok) throw new Error('Xato');
       setFeedbackStatus('sent');
@@ -46,86 +53,82 @@ export default function ShikoyatPage() {
   if (status !== 'authenticated') return null;
 
   return (
-    <div className="relative min-h-dvh bg-[var(--tg-bg)] text-[var(--tg-text-1)]">
-      <GirihPattern />
-
-      <header className="relative z-10 flex items-center gap-3 border-b border-[var(--tg-border)] bg-[var(--tg-bg)]/90 px-4 py-3 backdrop-blur sm:px-6">
-        <Link
-          href="/"
-          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-[var(--tg-border)] text-[var(--tg-text-2)] transition hover:border-[var(--tg-border-strong)] hover:bg-[var(--tg-hover)]"
-        >
-          <ArrowLeft size={17} />
-        </Link>
-        <h1 className="text-base font-bold">Shikoyat va takliflar</h1>
-      </header>
-
-      <main className="relative z-10 mx-auto max-w-sm px-4 py-8 sm:px-6">
-        {feedbackStatus === 'sent' ? (
-          <div className="py-8 text-center">
-            <Check size={32} className="mx-auto mb-3 text-[#2F9E96]" />
-            <p className="text-sm text-[var(--tg-text-1)]">Rahmat! Xabaringiz yuborildi.</p>
-            <Link
-              href="/"
-              className="mt-6 inline-block rounded-xl px-4 py-2.5 text-sm font-semibold text-[#0D0F14]"
-              style={{ background: 'linear-gradient(135deg, #E4A93B, #2F9E96)' }}
-            >
-              Suhbatga qaytish
-            </Link>
+    <PageShell title="Shikoyat va takliflar" subtitle="Fikringiz bevosita jamoaga yetadi" back="/sozlamalar" width="sm">
+      {feedbackStatus === 'sent' ? (
+        <Card accent className="flex flex-col items-center px-6 py-12 text-center">
+          <span className="tg-hero-icon tg-chip tg-chip-teal mb-4 h-16 w-16 rounded-2xl">
+            <Check size={28} />
+          </span>
+          <p className="text-[19px] font-bold">
+            <span className="tg-gradient-text">Rahmat!</span>
+          </p>
+          <p className="mt-1 text-[14px] text-[var(--tg-text-3)]">Xabaringiz yuborildi — har biri oʻqiladi.</p>
+          <div className="mt-6 flex gap-2">
+            <Button href="/">Suhbatga qaytish</Button>
+            <Button variant="secondary" onClick={() => setFeedbackStatus('idle')}>
+              Yana yozish
+            </Button>
           </div>
-        ) : (
-          <>
-            <p className="mb-4 text-sm text-[var(--tg-text-3)]">
-              Fikringiz, taklifingiz yoki xatolik haqida xabaringiz bevosita ishlab chiquvchiga yetadi.
-            </p>
-            <form onSubmit={submitFeedback}>
+        </Card>
+      ) : (
+        <>
+          <PageHero
+            icon={MessageSquareHeart}
+            tone="rose"
+            title="Sizni eshitamiz"
+            text="Taklif, xatolik yoki shunchaki fikr — har bir xabar ToshkentGPT'ni yaxshilashga yordam beradi."
+          />
+
+          <Card className="p-5">
+            <form onSubmit={submitFeedback} className="space-y-4">
+              <Segmented ariaLabel="Xabar turi" options={KINDS.map(({ value, label }) => ({ value, label }))} value={kind} onChange={setKind} />
               <textarea
                 autoFocus
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                rows={6}
-                placeholder="Fikringizni shu yerga yozing..."
-                className="w-full resize-none rounded-xl border border-[var(--tg-border)] bg-[var(--tg-surface-2)] p-3 text-sm text-[var(--tg-text-1)] outline-none placeholder-[var(--tg-text-3)] focus:border-[#E4A93B]/40"
+                rows={7}
+                maxLength={4000}
+                placeholder={kind === 'xato' ? 'Nima boʻldi? Qaysi sahifada? Qanday takrorlash mumkin?' : 'Fikringizni shu yerga yozing…'}
+                className="tg-input resize-none leading-relaxed"
               />
-              <button
-                type="submit"
-                disabled={!message.trim() || feedbackStatus === 'sending'}
-                className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold text-[#0D0F14] transition disabled:cursor-not-allowed disabled:opacity-50"
-                style={{ background: 'linear-gradient(135deg, #E4A93B, #2F9E96)' }}
-              >
-                <Send size={15} />
-                {feedbackStatus === 'sending' ? 'Yuborilmoqda...' : 'Yuborish'}
-              </button>
-              {feedbackStatus === 'error' && (
-                <p className="mt-2 text-center text-xs text-red-400">Xatolik yuz berdi, qayta urinib koʻring.</p>
-              )}
-            </form>
-
-            <div className="mt-8 border-t border-[var(--tg-border)] pt-5">
-              <p className="mb-2.5 text-[11px] font-medium uppercase tracking-wide text-[var(--tg-text-4)]">
-                Ijtimoiy tarmoqlarda
-              </p>
-              <div className="flex gap-2">
-                <a
-                  href="https://linkedin.com/in/farhod-gofurov-frontend-aa45a63b7"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--tg-border)] text-[var(--tg-text-2)] transition hover:border-[var(--tg-border-strong)] hover:bg-[var(--tg-hover)]"
-                >
-                  <LinkedinGlyph />
-                </a>
-                <a
-                  href="https://instagram.com/code.farhod"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--tg-border)] text-[var(--tg-text-2)] transition hover:border-[var(--tg-border-strong)] hover:bg-[var(--tg-hover)]"
-                >
-                  <InstagramGlyph />
-                </a>
+              <div className="flex items-center justify-between text-[11.5px] text-[var(--tg-text-4)]">
+                <span>{message.length} / 4000</span>
               </div>
+              <Button type="submit" icon={Send} loading={feedbackStatus === 'sending'} disabled={!message.trim()} full size="lg">
+                {feedbackStatus === 'sending' ? 'Yuborilmoqda…' : 'Yuborish'}
+              </Button>
+              {feedbackStatus === 'error' && <p className="text-center text-[12.5px] text-[#F87171]">Xatolik yuz berdi, qayta urinib koʻring.</p>}
+            </form>
+          </Card>
+
+          <Card className="flex items-center justify-between gap-3 p-4">
+            <div>
+              <p className="text-[14px] font-semibold">Ijtimoiy tarmoqlarda</p>
+              <p className="text-[12px] text-[var(--tg-text-3)]">Yangiliklar va jamoa bilan aloqa</p>
             </div>
-          </>
-        )}
-      </main>
-    </div>
+            <div className="flex gap-2">
+              <a
+                href="https://linkedin.com/in/farhod-gofurov-frontend-aa45a63b7"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="LinkedIn"
+                className="tg-iconbtn flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--tg-border)]"
+              >
+                <LinkedinGlyph />
+              </a>
+              <a
+                href="https://instagram.com/code.farhod"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Instagram"
+                className="tg-iconbtn flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--tg-border)]"
+              >
+                <InstagramGlyph />
+              </a>
+            </div>
+          </Card>
+        </>
+      )}
+    </PageShell>
   );
 }

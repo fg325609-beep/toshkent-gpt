@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import {
   User,
   Check,
@@ -105,7 +105,7 @@ function UserAttachments({ attachments }) {
 //     va matn oxirida miltillovchi kursor;
 //   * javob tugagach — davom-savol tugmalari (follow-up) va amallar paneli.
 // ============================================================
-export default function MessageBubble({
+function MessageBubble({
   msg,
   userImage,
   isLastAssistant,
@@ -205,7 +205,7 @@ export default function MessageBubble({
               </button>
             )}
             {lightbox && msg.image?.dataUrl && <Lightbox src={msg.image.dataUrl} alt="AI rasm" onClose={() => setLightbox(false)} />}
-            {msg.content && <MarkdownMessage content={msg.content} />}
+            {msg.content && <MarkdownMessage content={msg.content} streaming={streaming} />}
             {(msg.audio?.url || msg.audio?.base64) && (
               <div className="tg-fade-in mt-2.5 flex max-w-md flex-col gap-1.5 rounded-xl border border-[var(--tg-border)] bg-[var(--tg-surface)] p-2.5">
                 <audio
@@ -328,3 +328,28 @@ export default function MessageBubble({
     </div>
   );
 }
+
+// v2.5.0: TEZLIK. Ilgari javob oqimining HAR BIR bo'lagida suhbatdagi BARCHA
+// xabarlar (markdown + kod ranglari) qaytadan chizilardi — uzun suhbatda
+// sahifa qotib qolardi. Endi faqat o'zgargan xabar qayta chiziladi.
+// Funksiya-props (onCopy va h.k.) taqqoslanmaydi: page.jsx ularni doimo
+// eng so'nggi holatni chaqiradigan barqaror o'ramlar sifatida beradi.
+const DATA_PROPS = [
+  'msg',
+  'userImage',
+  'isLastAssistant',
+  'isLoading',
+  'status',
+  'copiedId',
+  'speakingId',
+  'ttsLoading',
+  'hasAudio',
+  'canRegenerate',
+  'canEdit',
+  'showFollowups',
+];
+function sameProps(a, b) {
+  for (const k of DATA_PROPS) if (a[k] !== b[k]) return false;
+  return true;
+}
+export default memo(MessageBubble, sameProps);

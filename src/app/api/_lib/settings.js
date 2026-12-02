@@ -38,6 +38,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
     clips: true, // Podkast -> klip studiyasi
     videoAi: true, // rasm -> video
     imageGen: true, // /rasm — rasm chizish
+    cloudSync: true, // v2.5.0: suhbatlar tarixini qurilmalar o'rtasida sinxronlash
+    shareLinks: true, // v2.5.0: suhbatni ommaviy havola bilan ulashish
   },
   limits: {
     maxUploadMb: 5120,

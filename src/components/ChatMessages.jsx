@@ -30,6 +30,7 @@ export default function ChatMessages({
 }) {
   const mainRef = useRef(null);
   const [atBottom, setAtBottom] = useState(true);
+  const atBottomRef = useRef(true);
   const lastMessageId = messages[messages.length - 1]?.id;
 
   // "Qayta generatsiya" faqat ENG OXIRGI AI javobida, "Tahrirlash" esa faqat
@@ -42,12 +43,26 @@ export default function ChatMessages({
     const el = mainRef.current;
     if (!el) return;
     function onScroll() {
-      setAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight < 80);
+      const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+      atBottomRef.current = bottom;
+      setAtBottom(bottom);
     }
     el.addEventListener('scroll', onScroll, { passive: true });
     onScroll();
     return () => el.removeEventListener('scroll', onScroll);
   }, []);
+
+  // Javob yozilayotganda: foydalanuvchi pastda bo'lsa — matn bilan birga pastga
+  // "yopishib" boramiz (silliq emas, darhol — aks holda animatsiyalar to'planib
+  // sahifa titraydi). Yuqoriga ko'tarilgan bo'lsa — tegmaymiz.
+  useEffect(() => {
+    const el = mainRef.current;
+    if (!el || !atBottomRef.current) return;
+    const id = requestAnimationFrame(() => {
+      el.scrollTop = el.scrollHeight;
+    });
+    return () => cancelAnimationFrame(id);
+  }, [messages]);
 
   function scrollToBottom() {
     scrollAnchorRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -62,10 +77,10 @@ export default function ChatMessages({
             msg={msg}
             userImage={userImage}
             isLastAssistant={msg.id === lastMessageId}
-            isLoading={isLoading}
-            status={assistantStatus}
-            copiedId={copiedId}
-            speakingId={speakingId}
+            isLoading={msg.id === lastMessageId ? isLoading : false}
+            status={msg.id === lastMessageId ? assistantStatus : ''}
+            copiedId={copiedId === msg.id ? copiedId : null}
+            speakingId={speakingId === msg.id ? speakingId : null}
             ttsLoading={ttsLoadingId === msg.id}
             hasAudio={Boolean(audioCache?.[msg.id])}
             canRegenerate={!isLoading && msg.id === lastAssistantMsg?.id}
