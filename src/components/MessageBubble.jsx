@@ -206,6 +206,25 @@ export default function MessageBubble({
             )}
             {lightbox && msg.image?.dataUrl && <Lightbox src={msg.image.dataUrl} alt="AI rasm" onClose={() => setLightbox(false)} />}
             {msg.content && <MarkdownMessage content={msg.content} />}
+            {(msg.audio?.url || msg.audio?.base64) && (
+              <div className="tg-fade-in mt-2.5 flex max-w-md flex-col gap-1.5 rounded-xl border border-[var(--tg-border)] bg-[var(--tg-surface)] p-2.5">
+                <audio
+                  controls
+                  preload="metadata"
+                  src={msg.audio.url || `data:${msg.audio.mimeType || 'audio/mpeg'};base64,${msg.audio.base64}`}
+                  className="h-10 w-full"
+                />
+                <a
+                  href={msg.audio.url || `data:${msg.audio.mimeType || 'audio/mpeg'};base64,${msg.audio.base64}`}
+                  download={msg.audio.filename || 'toshkentgpt-ovoz.mp3'}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-1.5 self-start text-[12px] text-[var(--tg-text-3)] transition hover:text-[var(--tg-gold)]"
+                >
+                  <Download size={12} /> MP3 yuklab olish
+                </a>
+              </div>
+            )}
             {streaming && msg.content && <span className="tg-caret" aria-hidden="true" />}
             {msg.file?.base64 && (
               <a

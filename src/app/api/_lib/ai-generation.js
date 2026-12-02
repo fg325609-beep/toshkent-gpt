@@ -79,60 +79,150 @@ export function modelForPlan(plan) {
 }
 
 // ============================================================
-// XATOLARGA CHIDAMLILIK — Gemini vaqtincha javob bermasa (429 — band,
-// 500/503 — server, tarmoq uzilishi), bir necha marta kutib qayta urinamiz.
-// Model topilmasa (404 — masalan tarif uchun noto'g'ri nom yozilgan) —
-// standart modelga tushamiz. Shunda foydalanuvchi "xato" o'rniga javob oladi.
+// XATOLARGA CHIDAMLILIK (v2.4.1 — qayta yozildi)
+//
+// MUAMMO (v2.4.0): Gemini 429 ("kvota tugadi") qaytarsa, SDK'ning o'zi
+// 4 marta, ustiga bizning kod yana 2 marta AYNI MODEL bilan kutib-kutib
+// qayta urinardi (~30+ soniya) va oxiri "So'rovlar juda ko'p" bilan
+// to'xtardi. Kvota xatosida kutish foydasiz — kvota daqiqalar/kun
+// o'tmaguncha tiklanmaydi.
+//
+// YECHIM: modellar ZANJIRI. Har bir Gemini modelining bepul kvotasi
+// ALOHIDA. Model 429 bersa — kutmasdan, DARHOL keyingi modelga o'tamiz
+// va o'sha modelni bir muddat "sovutamiz" (keyingi so'rovlar ham uni
+// chetlab o'tadi). 5xx (server band) bo'lsa — 1 marta qisqa kutib qayta,
+// keyin keyingi model. Hammasi tugasa — tekin zaxira serverlar
+// (_lib/free-llm.js: Groq va h.k.).
 // ============================================================
-const RETRYABLE_RE = /429|RESOURCE_EXHAUSTED|503|UNAVAILABLE|500|INTERNAL|502|504|DEADLINE|timeout|ECONNRESET|fetch failed|overloaded/i;
-const MODEL_NOT_FOUND_RE = /404|NOT_FOUND|not found|is not supported|does not exist/i;
+const QUOTA_RE = /429|RESOURCE_EXHAUSTED|quota|exceeded your current|rate.?limit|too.?many.?requests/i;
+const TRANSIENT_RE = /503|UNAVAILABLE|500|INTERNAL|502|504|DEADLINE|timeout|timed out|ECONNRESET|ETIMEDOUT|fetch failed|socket|overloaded|network/i;
+const MODEL_NOT_FOUND_RE = /404|NOT_FOUND|not found|is not supported|does not exist|no longer available/i;
 
+function errText(err) {
+  return String(err?.message || err?.status || err || '');
+}
+export function isQuotaError(err) {
+  return QUOTA_RE.test(errText(err)) || err?.status === 429 || err?.statusCode === 429;
+}
+export function isTransientError(err) {
+  return !isQuotaError(err) && TRANSIENT_RE.test(errText(err));
+}
+/** Eski nom saqlandi (boshqa fayllar import qiladi). */
 export function isRetryableError(err) {
-  return RETRYABLE_RE.test(String(err?.message || err?.status || err));
+  return isQuotaError(err) || isTransientError(err);
 }
 export function isModelNotFound(err) {
-  return MODEL_NOT_FOUND_RE.test(String(err?.message || err)) && /model/i.test(String(err?.message || err));
+  const m = errText(err);
+  return MODEL_NOT_FOUND_RE.test(m) && /model/i.test(m);
 }
 
 /**
- * fn(model) ni ishga tushiradi; vaqtinchalik xatoda 2 marta (0.8s, 2s) qayta
- * urinadi; model topilmasa DEFAULT_MODEL bilan bir marta urinadi.
+ * Interactions API (ai.interactions.create) uchun so'rov sozlamasi: SDK'ning
+ * ichki "4 marta qayta urinish"ini O'CHIRADI — qayta urinishni o'zimiz,
+ * aqlliroq (boshqa modelga o'tib) qilamiz.
  */
-export async function withRetry(fn, { model, retries = 2, onRetry } = {}) {
-  let currentModel = model || DEFAULT_MODEL;
-  let attempt = 0;
-  // eslint-disable-next-line no-constant-condition
-  while (true) {
-    try {
-      return await fn(currentModel);
-    } catch (err) {
-      if (isModelNotFound(err) && currentModel !== DEFAULT_MODEL) {
-        console.warn(`[AI] "${currentModel}" topilmadi — "${DEFAULT_MODEL}" ga o'tilmoqda.`);
-        currentModel = DEFAULT_MODEL;
-        continue;
-      }
-      if (attempt < retries && isRetryableError(err)) {
-        attempt += 1;
-        const delay = attempt === 1 ? 800 : 2000;
-        console.warn(`[AI] vaqtinchalik xato (${attempt}/${retries}), ${delay}ms dan keyin qayta:`, err?.message || err);
-        onRetry?.(attempt);
-        await new Promise((r) => setTimeout(r, delay));
-        continue;
-      }
-      throw err;
+export const NO_SDK_RETRY = { retries: { strategy: 'none' } };
+
+// --- "Sovutish" (circuit breaker): kvotasi tugagan model / vosita ---
+const cooling = new Map(); // kalit -> qachongacha (ms)
+const MODEL_COOLDOWN_MS = Number(process.env.GEMINI_COOLDOWN_SECONDS || 300) * 1000;
+
+export function coolDown(key, ms = MODEL_COOLDOWN_MS) {
+  cooling.set(key, Date.now() + ms);
+}
+export function isCooling(key) {
+  const until = cooling.get(key);
+  if (!until) return false;
+  if (until < Date.now()) {
+    cooling.delete(key);
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Zaxira modellar ro'yxati (vergul bilan). Har birining bepul kvotasi alohida.
+ * Standart: Google narxlar sahifasida bepul tarifi bor modellar.
+ */
+const FALLBACK_MODELS = (process.env.GEMINI_FALLBACK_MODELS || 'gemini-3.5-flash,gemini-3.1-flash-lite,gemini-3-flash-preview')
+  .split(',')
+  .map((x) => x.trim())
+  .filter(Boolean);
+
+/** Birinchi bo'lib so'ralgan model, keyin standart, keyin zaxiralar (takrorlanmaydi). */
+export function modelChain(model) {
+  const seen = new Set();
+  const out = [];
+  for (const m of [model, DEFAULT_MODEL, ...FALLBACK_MODELS]) {
+    if (m && !seen.has(m)) {
+      seen.add(m);
+      out.push(m);
     }
   }
+  return out;
+}
+
+/**
+ * fn(model) ni modellar zanjiri bo'yicha ishga tushiradi.
+ *  - 429 / kvota  -> model 5 daqiqa sovutiladi, DARHOL keyingi model;
+ *  - 404 (model yo'q) -> 1 soat sovutiladi, keyingi model;
+ *  - 5xx / tarmoq -> 0.8s kutib shu modelda 1 marta, keyin keyingi model;
+ *  - boshqa xato (xavfsizlik, noto'g'ri so'rov) -> darhol tashlanadi.
+ * onRetry(info) — foydalanuvchiga holat ko'rsatish uchun.
+ * chain — maxsus zanjir (masalan TTS modellari uchun).
+ */
+export async function withRetry(fn, { model, chain, onRetry } = {}) {
+  const models = chain && chain.length ? chain : modelChain(model);
+  const active = models.filter((m) => !isCooling(`model:${m}`));
+  // Hammasi sovutilgan bo'lsa ham bittasini sinab ko'ramiz (kvota tiklangan bo'lishi mumkin).
+  const queue = active.length ? active : models.slice(0, 1);
+  let lastErr;
+  for (let i = 0; i < queue.length; i++) {
+    const m = queue[i];
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        return await fn(m);
+      } catch (err) {
+        lastErr = err;
+        if (isQuotaError(err)) {
+          coolDown(`model:${m}`);
+          console.warn(`[AI] "${m}" kvotasi tugadi (429) — keyingi modelga o'tilmoqda.`, errText(err).slice(0, 300));
+          break;
+        }
+        if (isModelNotFound(err)) {
+          coolDown(`model:${m}`, 60 * 60 * 1000);
+          console.warn(`[AI] "${m}" topilmadi — keyingi modelga o'tilmoqda.`);
+          break;
+        }
+        if (isTransientError(err) && attempt === 0) {
+          console.warn(`[AI] "${m}" vaqtincha xato, qayta urinish:`, errText(err).slice(0, 200));
+          onRetry?.({ model: m, reason: 'transient' });
+          await new Promise((r) => setTimeout(r, 800));
+          continue;
+        }
+        if (isTransientError(err)) break;
+        throw err;
+      }
+    }
+    if (i < queue.length - 1) onRetry?.({ model: queue[i + 1], reason: 'switch' });
+  }
+  throw lastErr || new Error('AI modellari javob bermadi');
 }
 
 /** Foydalanuvchiga ko'rsatiladigan tushunarli xato matni (texnik tafsilotsiz). */
 export function friendlyAiError(err) {
-  const m = String(err?.message || err || '');
-  if (/429|RESOURCE_EXHAUSTED|quota/i.test(m)) return "Hozir so'rovlar juda ko'p — bir daqiqadan keyin qayta urinib ko'ring.";
+  const m = errText(err);
   if (/SAFETY|blocked|PROHIBITED/i.test(m)) return "Bu so'rovga javob bera olmayman — boshqacha so'rab ko'ring.";
-  if (/503|UNAVAILABLE|overloaded|500|INTERNAL/i.test(m)) return "AI serveri vaqtincha band — birozdan keyin qayta urinib ko'ring.";
+  if (isQuotaError(err)) return "AI serverining bepul limiti hozircha tugagan — bir necha daqiqadan keyin qayta urinib ko'ring.";
   if (/timeout|DEADLINE|aborted/i.test(m)) return "Javob juda uzoq cho'zildi — qisqaroq so'rov yoki kichikroq fayl bilan urinib ko'ring.";
+  if (/503|UNAVAILABLE|overloaded|500|INTERNAL/i.test(m)) return "AI serveri vaqtincha band — birozdan keyin qayta urinib ko'ring.";
   if (/API key|PERMISSION_DENIED|401|403/i.test(m)) return "Server sozlamasida xato (API kalit). Admin bilan bog'laning.";
   return "Kechirasiz, xatolik yuz berdi — birozdan keyin qayta urinib ko'ring.";
+}
+
+/** Holat matni: qayta urinish / boshqa modelga o'tish. */
+export function retryStatusText(info) {
+  return info?.reason === 'switch' ? "Zaxira modelga o'tyapman..." : 'Server band, qayta urinyapman...';
 }
 
 // ============================================================
@@ -145,6 +235,9 @@ export function autoToolsForPlan(planId, settings) {
   if (settings && settings.features && settings.features.autoTools === false) return undefined;
   const plans = (process.env.AUTO_TOOLS_PLANS || 'pro,max,promax').split(',').map((x) => x.trim());
   if (!plans.includes(planId)) return undefined;
+  // Internet qidiruvi kvotasi tugagan bo'lsa (bepul Gemini kalitida Gemini 3
+  // modellari uchun Google Search umuman yo'q -> 429), bir muddat vositasiz ishlaymiz.
+  if (isCooling('tools:google_search')) return undefined;
   return [{ type: 'google_search' }, { type: 'url_context' }];
 }
 

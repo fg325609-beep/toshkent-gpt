@@ -133,6 +133,17 @@ export async function sendTelegramDocument(chatId, buffer, filename, caption) {
   if (!res.ok) throw new Error(`Telegram sendDocument xatosi: ${res.status}`);
 }
  
+/** MP3 ovoz yuborish (Telegram pleyerida ijro etiladi). */
+export async function sendTelegramAudio(chatId, buffer, filename, caption) {
+  const form = new FormData();
+  form.append('chat_id', String(chatId));
+  if (caption) form.append('caption', caption.slice(0, 1000));
+  form.append('title', 'ToshkentGPT ovoz');
+  form.append('audio', new Blob([buffer], { type: 'audio/mpeg' }), filename || 'ovoz.mp3');
+  const res = await fetch(`${apiBase()}/sendAudio`, { method: 'POST', body: form });
+  if (!res.ok) throw new Error(`Telegram sendAudio xatosi: ${res.status}`);
+}
+
 /** "yozmoqda..." yoki "rasm yuklanmoqda..." kabi holat ko'rsatkichi. Xato bo'lsa ham muhim emas. */
 export async function sendTelegramChatAction(chatId, action = 'typing') {
   await fetch(`${apiBase()}/sendChatAction`, {

@@ -28,12 +28,16 @@ import {
   sendTelegramPhoto,
   sendTelegramDocument,
   sendTelegramChatAction,
+  sendTelegramAudio,
   downloadTelegramFile,
 } from '../../_lib/telegram';
+import { streamFreeLLM, hasFreeProviders, buildMessages } from '../../_lib/free-llm';
+import { generateSpeechMp3, polishForSpeech } from '../../_lib/tts';
+import { isTtsRequest, extractTtsText } from '@/lib/tts-intent';
 import { isUserBlocked, containsProfanity, recordViolation } from '../../_lib/moderation';
 import { recordEvent } from '../../_lib/stats';
 import { getSettings } from '../../_lib/settings';
-import { withRetry, friendlyAiError, autoToolsForPlan, STEP_STATUS_TEXT } from '../../_lib/ai-generation';
+import { withRetry, friendlyAiError, autoToolsForPlan, STEP_STATUS_TEXT, NO_SDK_RETRY, isQuotaError, coolDown } from '../../_lib/ai-generation';
 
 // ============================================================
 // Telegram bot — /api/chat (veb-chat) bilan BIR XIL AI mantig'ini
@@ -76,6 +80,7 @@ Buyruqlar:
 /kod <masala> — Python kodini yozib, ishga tushirib beraman
 /prezentatsiya <mavzu> — PowerPoint (.pptx) tayyorlayman
 /klip <YouTube havola> — podkastdan hookʼli qisqa kliplar (Max/Pro Max)
+/ovoz <matn> — matnni ovozga (MP3) aylantirish
 /yangi — suhbatni boshidan boshlash (eski gaplarni unutaman)
 /holat — tarif va bugungi limit
 /yordam — shu roʻyxat
@@ -380,6 +385,28 @@ export async function POST(req) {
     return Response.json({ ok: true });
   }
  
+  // --- "/ovoz <matn>" yoki "... ovozga aylantirib ber" — MP3 ovoz (v2.4.1) ---
+  if (text && !message.photo && !message.document && isTtsRequest(text)) {
+    const { text: rawSpeech } = extractTtsText(text, '');
+    if (!rawSpeech) {
+      await sendTelegramMessage(chatId, "Qaysi matnni ovozga aylantiray? Masalan: /ovoz Assalomu alaykum, do'stlar!");
+      return Response.json({ ok: true });
+    }
+    try {
+      await sendTelegramChatAction(chatId, 'record_voice');
+      const speechText = await polishForSpeech(ai, rawSpeech.slice(0, 3000));
+      const mp3 = await generateSpeechMp3(ai, speechText);
+      await sendTelegramAudio(chatId, Buffer.from(mp3, 'base64'), 'toshkentgpt-ovoz.mp3', speechText.slice(0, 900));
+      applyUsage();
+      recordEvent({ channel: 'telegram', kind: 'ovoz', email, ok: true, ms: Date.now() - startedAt });
+    } catch (error) {
+      console.error('Telegram /ovoz xatosi:', error);
+      recordEvent({ channel: 'telegram', kind: 'ovoz', email, ok: false, ms: Date.now() - startedAt, error: error?.message });
+      await sendTelegramMessage(chatId, friendlyAiError(error));
+    }
+    return Response.json({ ok: true });
+  }
+
   // --- "/rasm <tavsif>" ---
   const imageCommandMatch = text.match(IMAGE_COMMAND_RE);
   if (imageCommandMatch) {
@@ -416,7 +443,23 @@ export async function POST(req) {
     try {
       await sendTelegramChatAction(chatId, 'typing');
       const systemInstruction = buildSystemInstruction(profile, profile?.til);
-      const answer = await withRetry((m) => performWebSearch(ai, m, query, systemInstruction), { model: MODEL });
+      let answer;
+      try {
+        answer = await withRetry((m) => performWebSearch(ai, m, query, systemInstruction), { model: MODEL });
+      } catch (err) {
+        if (!isQuotaError(err)) throw err;
+        coolDown('tools:google_search', 30 * 60 * 1000);
+        const plain = await withRetry(
+          async (m) => {
+            const r = await ai.models.generateContent({ model: m, contents: `${systemInstruction}\n\nSavol: ${query}` });
+            const t = (r?.text || '').trim();
+            if (!t) throw new Error("Bo'sh javob");
+            return t;
+          },
+          { model: MODEL }
+        );
+        answer = `(Internet qidiruvi hozir mavjud emas — o'z bilimim asosida javob beryapman.)\n\n${plain}`;
+      }
       await sendTelegramMessage(chatId, answer);
       applyUsage();
       recordEvent({ channel: 'telegram', kind: 'qidir', email, ok: true, ms: Date.now() - startedAt, model: MODEL });
@@ -514,41 +557,59 @@ export async function POST(req) {
     const tools = autoToolsForPlan(plan?.id, settings);
 
     async function openStream(prevId, model = MODEL, withTools = true) {
-      return ai.interactions.create({
-        model,
-        input,
-        system_instruction: systemInstruction,
-        previous_interaction_id: prevId || undefined,
-        stream: true,
-        tools: withTools ? tools : undefined,
-        generation_config: {
-          max_output_tokens: 8192,
-          thinking_level: thinkingLevelForPlan(plan?.id),
+      return ai.interactions.create(
+        {
+          model,
+          input,
+          system_instruction: systemInstruction,
+          previous_interaction_id: prevId || undefined,
+          stream: true,
+          tools: withTools ? tools : undefined,
+          generation_config: {
+            max_output_tokens: 8192,
+            thinking_level: thinkingLevelForPlan(plan?.id),
+          },
         },
-      });
+        NO_SDK_RETRY
+      );
     }
 
     // Ochish: eski ip eskirgan bo'lsa usiz, vositalar xato bersa ularsiz,
     // model topilmasa standart model, vaqtinchalik xatoda qayta urinish.
-    const stream = await withRetry(
-      async (model) => {
-        try {
-          return await openStream(previousInteractionId, model, true);
-        } catch (err) {
-          const msg = String(err?.message || err);
-          if (previousInteractionId && /interaction|previous|not found|expired|404/i.test(msg)) return openStream(null, model, true);
-          if (tools && /tool|google_search|url_context|not supported|400|INVALID_ARGUMENT/i.test(msg)) return openStream(previousInteractionId, model, false);
-          throw err;
-        }
-      },
-      { model: MODEL }
-    );
-
+    let useTools = Boolean(tools);
+    let stream = null;
     let fullText = '';
+    try {
+      stream = await withRetry(
+        async (model) => {
+          try {
+            return await openStream(previousInteractionId, model, useTools);
+          } catch (err) {
+            const msg = String(err?.message || err);
+            if (previousInteractionId && /interaction|previous|expired/i.test(msg) && !isQuotaError(err)) return openStream(null, model, useTools);
+            if (useTools && (isQuotaError(err) || /tool|google_search|url_context|not supported|400|INVALID_ARGUMENT/i.test(msg))) {
+              useTools = false;
+              const s2 = await openStream(previousInteractionId, model, false);
+              if (isQuotaError(err)) coolDown('tools:google_search', 30 * 60 * 1000);
+              return s2;
+            }
+            throw err;
+          }
+        },
+        { model: MODEL }
+      );
+    } catch (geminiErr) {
+      // Gemini kvotasi/serveri ishlamadi — rasm bo'lmasa tekin zaxira serverga o'tamiz.
+      if (attachment.image || !hasFreeProviders() || /SAFETY|blocked|PROHIBITED/i.test(String(geminiErr?.message))) throw geminiErr;
+      const fb = await streamFreeLLM({ messages: buildMessages(systemInstruction, [], userText), onDelta: (p) => (fullText += p) });
+      fullText = fb.text || fullText;
+    }
+
     let interactionId = null;
     let lastAction = 0;
-    for await (const event of stream) {
+    for await (const event of stream || []) {
       if (event?.interaction?.id) interactionId = event.interaction.id;
+      if (event?.event_type === 'error') throw new Error(event.error?.message || 'Gemini oqimida xato');
       if (event?.event_type === 'step.start' && STEP_STATUS_TEXT[event.step?.type]) {
         // Uzoq qidiruvda "yozmoqda..." belgisi o'chib qolmasin.
         if (Date.now() - lastAction > 4000) {

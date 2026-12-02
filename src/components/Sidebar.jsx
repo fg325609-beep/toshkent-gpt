@@ -279,7 +279,7 @@ export default function Sidebar({
         {chatStarted && (
           <div className="mb-3 flex-shrink-0">
             <p className="mb-1.5 px-1 text-[11px] font-medium uppercase tracking-wide text-[var(--tg-text-4)]">Buyruqlar</p>
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="grid grid-cols-3 gap-1.5">
               {COMMANDS.map((cmd) => {
                 const Icon = cmd.icon;
                 return (
