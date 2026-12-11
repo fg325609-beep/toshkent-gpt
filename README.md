@@ -17,7 +17,8 @@ Toshkentcha, koʻcha tilida («jigar», «brat») gaplashadigan AI yordamchi. Ve
 | `/qidir <savol>` — internet qidiruv | Veb, Telegram | Gemini `googleSearch` vositasi |
 | `/kod <masala>` — Python kodini ishga tushirish | Veb, Telegram | Gemini `codeExecution`, grafik ham qaytaradi |
 | `/prezentatsiya <mavzu>` — PowerPoint | Veb, Telegram | `pptxgenjs` bilan haqiqiy `.pptx` |
-| Ovoz bilan yozish (STT) va ovozda eshitish (TTS, MP3) | Veb | Gemini audio + Gemini TTS |
+| Ovoz bilan yozish (STT) va ovozda eshitish (TTS, MP3) | Veb, Telegram | Gemini audio + Gemini 3.8 TTS: **ayol va erkak ovozlari**, maʼnosiga qarab **hissiyot bilan**, `/ovoz erkak …` |
+| **Ovoz studiyasi** (`/ovoz`) va **ovoz klonlash** | Veb (klon — Telegram `/ovoz klon …` ham) | Oʻz ovozini 1 daqiqada klonlash (Gemini Voice replication), pullik paket — karta + chek |
 | Jonli ovozli suhbat (kayfiyatga moslashadi) | Veb | `/api/voice` — transkript + kayfiyat + javob bitta soʻrovda |
 | AI video (rasm → video) | Veb, Max/Pro Max | Lokal worker (`local-worker/`) yoki fal.ai |
 | «Sohaviy bilim» — kasbga oid hujjat yuklab, botni mutaxassisga aylantirish | Veb | `/mutaxassislik` |
@@ -109,6 +110,12 @@ Modellar zanjiri: `GEMINI_MODEL` → `gemini-3.8-flash` → `3.6-flash` → `3.5
 
 ### To'lovlar (v2.5.0)
 Payme (`/api/billing/payme`, Merchant API JSON-RPC) va Click (`/api/billing/click/prepare|complete`). Env: `PAYME_MERCHANT_ID`, `PAYME_KEY` (`PAYME_TEST_MODE=1` + `PAYME_TEST_KEY` sinov uchun), `CLICK_SERVICE_ID`, `CLICK_MERCHANT_ID`, `CLICK_SECRET_KEY`. To'lov tasdiqlangach tarif o'zi yoqiladi, admin'ga Telegram xabari boradi. Kalitlar qo'yilmasa — eski "kartaga o'tkazma" usuli ishlayveradi.
+
+### Ovoz va karta + chek (v2.6.0)
+- **TTS** (`_lib/tts.js`): Gemini 3.8 TTS Interactions API — `text` faqat oʻqiladigan matn, ohang `speech_metadata.style`'da (ilgari koʻrsatma ham oʻqilib ketardi). Tez «rejissyor» modeli matnni maʼnosiga qarab boʻlaklarga ajratib, har biriga ohang (xursand, xafa, hayron…) va `<laugh>`, `<sigh>` kabi teglar qoʻyadi; soʻzlar oʻzgarmaganini tekshiradi. Ovozlar: ayol (Kore, Sulafat, Leda, Achernar), erkak (Charon, Achird, Puck, Algenib); standartlari admin panelida.
+- **Klon ovoz** (`_lib/voice.js`): Gemini Voice replication (`POST /v1beta/voices`, `store: true`) — 10–30 s namuna + rozilik gapi (rus/turk/ingliz). Har bir klon audio = 1 kredit; paket (standart 50 000 soʻm = 10 ta) — admin panelida oʻzgaradi. **Talab: Google AI Studio loyihasida billing (Paid Tier 1)** — yoqilmagan boʻlsa klonlash oʻzi 6 soatga toʻxtaydi, admin'ga Telegram xabari boradi, kreditlar joyida qoladi. Bitta loyihada 200 tagacha ovoz (kod 190 da toʻxtaydi).
+- **Karta + chek** (`_lib/payments.js`): foydalanuvchi chek rasmini yuklaydi → admin Telegram chatiga (`TELEGRAM_CHAT_ID`) ✅ / ❌ tugmalari bilan keladi → bosilsa tarif yoki kreditlar darhol yoqiladi. `/admin` → Toʻlov soʻrovlari'da ham chekni koʻrib tasdiqlash/rad etish mumkin. Yangi env shart emas.
+- **Telegram Stars** (`_lib/stars.js`): botda `/tolov` (yoki `/holat`, limit tugaganda, ovoz paketi tugaganda) → ⭐ tugma → `sendInvoice` (XTR) → `pre_checkout_query` tekshiruvi → `successful_payment` → tarif yoki ovoz kreditlari darhol yoqiladi (bir toʻlov ikki marta hisoblanmaydi). Saytda «⭐ Telegram Stars» → `t.me/<bot>?start=pay_<token>` → bot shu hisob uchun invoice yuboradi, sahifa natijani oʻzi kutadi. Narx oʻzgarmaydi: ⭐ soni = soʻmdagi narx / kurs (standart 1 ⭐ = 200 soʻm, admin panelda). `/paysupport` — toʻlov murojaati adminga; `/admin` → buyurtmalar → «Qaytarish» (`refundStarPayment`, tarif oyi/kreditlar olib qoʻyiladi). Webhook `allowed_updates`'ida `pre_checkout_query` boʻlishi kerak (standart `setWebhook` — hammasi yoqilgan). Yangi env shart emas (`TELEGRAM_BOT_USERNAME` boʻlmasa `getMe` ishlatiladi).
 
 ---
 

@@ -5,9 +5,21 @@
 // oynasida foydalanuvchiga ko'rsatiladi (page.jsx'da localStorage bilan
 // solishtirib, versiya oshgan bo'lsa avtomatik chiqadi).
 // ============================================================
-export const APP_VERSION = '2.5.0';
+export const APP_VERSION = '2.6.0';
  
 export const CHANGELOG = [
+  {
+    version: '2.6.0',
+    items: [
+      '🎙 Ovoz endi toza: boshida ortiqcha gap oʻqilmaydi — faqat sizning matningiz',
+      '👨 Erkak ovozi qoʻshildi: «erkak ovozida oʻqib ber» yoki /ovoz erkak … (ayol ovozi ham qoldi)',
+      '🎭 Hissiyot bilan oʻqiydi: quvonch, hayrat, gʻam, hazil — maʼnosiga qarab, xuddi odamdek',
+      '🧬 Oʻz ovozingizni klonlang: 1 daqiqa yozasiz — istalgan matn oʻz ovozingizda (pullik paket)',
+      '🎚 Yangi «Ovoz studiyasi» sahifasi: ovozlarni tinglab tanlash, MP3 yuklab olish',
+      '🧾 Kartaga toʻlov endi chek rasmi bilan — admin bir tugma bilan tasdiqlaydi, tezroq yoqiladi',
+      '⭐ Telegram Stars bilan toʻlov: botda /tolov yoki saytda «Telegram Stars» — narx oʻsha, tarif darhol yoqiladi',
+    ],
+  },
   {
     version: '2.5.0',
     items: [

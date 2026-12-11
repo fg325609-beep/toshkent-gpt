@@ -21,6 +21,7 @@ import {
   Share2,
   MoreHorizontal,
   Sparkles,
+  AudioLines,
 } from 'lucide-react';
 import { formatTime } from '@/lib/format';
 import { APP_VERSION } from '@/lib/version';
@@ -40,6 +41,7 @@ import BrandMark, { BrandWordmark } from './BrandMark';
 
 const NAV_LINKS = [
   { href: '/klip', icon: Sparkles, label: 'Podkast → klip' },
+  { href: '/ovoz', icon: AudioLines, label: 'Ovoz studiyasi' },
   { href: '/tariflar', icon: CreditCard, label: 'Tariflar' },
   { href: '/yordam', icon: HelpCircle, label: 'Yordam' },
   { href: '/taklif', icon: MessageSquarePlus, label: 'Taklif va shikoyat' },
@@ -386,7 +388,7 @@ export default function Sidebar({
                 onClick={closeIfOverlay}
                 className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs text-[var(--tg-text-2)] transition hover:bg-[var(--tg-hover)] hover:text-[var(--tg-text-1)]"
               >
-                <Icon size={15} className={item.href === '/klip' ? 'text-[var(--tg-teal)]' : ''} />
+                <Icon size={15} className={item.href === '/klip' ? 'text-[var(--tg-teal)]' : item.href === '/ovoz' ? 'text-[#9F94FF]' : ''} />
                 {item.label}
               </Link>
             );

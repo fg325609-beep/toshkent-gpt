@@ -48,7 +48,7 @@ const IMKONIYATLAR = [
   },
   {
     sarlavha: 'Ovozli muloqot',
-    matn: 'Yozish oʻrniga gapirishingiz, javobni esa ovozda eshitishingiz, istalgan matnni MP3 ovozga aylantirishingiz mumkin.',
+    matn: 'Yozish oʻrniga gapirishingiz, javobni esa ovozda eshitishingiz, istalgan matnni ayol yoki erkak ovozida — hissiyot bilan — MP3 ga aylantirishingiz, hatto oʻz ovozingizda oʻqitishingiz mumkin.',
   },
   {
     sarlavha: 'Internetdan qidiruv',

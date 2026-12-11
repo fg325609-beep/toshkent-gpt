@@ -145,7 +145,6 @@ function ToshkentGPT({ user }) {
   const [plansOpen, setPlansOpen] = useState(false);
   const [plansView, setPlansView] = useState('list'); // list | trial-ended | pay
   const [paymentPlanId, setPaymentPlanId] = useState('pro');
-  const [paymentStatus, setPaymentStatus] = useState('idle'); // idle | sending | sent | error
   const [trialStarting, setTrialStarting] = useState(false);
   const [trialEndInfo, setTrialEndInfo] = useState(null); // { planId, unlockAt }
  
@@ -1505,29 +1504,12 @@ function ToshkentGPT({ user }) {
   function openUpgrade(planId) {
     setPaymentPlanId(planId);
     setPlansView('pay');
-    setPaymentStatus('idle');
     setPlansOpen(true);
-  }
- 
-  async function requestUpgrade() {
-    setPaymentStatus('sending');
-    try {
-      const res = await fetch('/api/upgrade-request', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ plan: paymentPlanId }),
-      });
-      if (!res.ok) throw new Error((await res.json())?.error || 'Xato');
-      setPaymentStatus('sent');
-    } catch {
-      setPaymentStatus('error');
-    }
   }
  
   function goToPayFromTrialEnd(planId) {
     setPaymentPlanId(planId || 'pro');
     setPlansView('pay');
-    setPaymentStatus('idle');
   }
  
   // Suhbat hali boshlanmagan bo'lsa — yozish qatori ekran o'rtasida turadi.
@@ -1735,11 +1717,9 @@ function ToshkentGPT({ user }) {
         currentPlanId={planInfo?.id}
         paymentPlanId={paymentPlanId}
         trialEndInfo={trialEndInfo}
-        paymentStatus={paymentStatus}
         trialStarting={trialStarting}
         onStartTrial={startTrial}
         onOpenUpgrade={openUpgrade}
-        onRequestUpgrade={requestUpgrade}
         onGoToPayFromTrialEnd={goToPayFromTrialEnd}
         onBackToList={() => setPlansView('list')}
       />

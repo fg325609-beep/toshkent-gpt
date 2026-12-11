@@ -49,7 +49,7 @@ export const COMMANDS = [
     prefix: '/ovoz ',
     icon: AudioLines,
     label: 'Matnni ovozga aylantirish',
-    hint: 'Matnni yoz — MP3 ovoz qilib beraman',
+    hint: 'Ayol yoki erkak ovozida, hissiyot bilan — MP3',
     example: 'Assalomu alaykum, doʻstlar!',
   },
 ];

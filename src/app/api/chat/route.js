@@ -40,8 +40,9 @@ import {
   continuationPrompt,
 } from '../_lib/generation-store';
 import { streamFreeLLM, hasFreeProviders, buildMessages } from '../_lib/free-llm';
-import { generateSpeechMp3, polishForSpeech, storeSpeech } from '../_lib/tts';
-import { isTtsRequest, extractTtsText, stripMarkdownForSpeech } from '@/lib/tts-intent';
+import { polishForSpeech, storeSpeech } from '../_lib/tts';
+import { speakAs, VoiceError } from '../_lib/voice';
+import { isTtsRequest, extractTtsText, stripMarkdownForSpeech, detectVoiceHint } from '@/lib/tts-intent';
 import { generateImageViaLocal } from '../_lib/local-image';
 import { extractDocumentText } from '../_lib/document-extract';
 import { resolveAttachments, defaultPromptFor } from '../_lib/attachments';
@@ -345,9 +346,12 @@ async function handleChatRequest(req) {
  
   // "Ovozga aylantir" / "/ovoz <matn>" — matnni MP3 ovozga aylantirish (v2.4.1).
   // Ilgari bu so'rov oddiy chatga ketardi va model "ovoz chiqara olmayman" derdi.
+  // v2.6.0: ovoz tanlovi ("erkak ovozida", "/ovoz erkak ...", "mening ovozimda" — klon),
+  // emotsiya bilan o'qish va ko'rsatma endi o'qilmaydi.
   if (text && !files.length && !image?.data && !pdf?.data && !document?.data && isTtsRequest(text)) {
     const lastAssistant = [...history].reverse().find((h) => h.role === 'assistant')?.content || '';
-    const { text: rawSpeech, source } = extractTtsText(text, stripMarkdownForSpeech(lastAssistant));
+    const hint = detectVoiceHint(text);
+    const { text: rawSpeech, source } = extractTtsText(hint.text, stripMarkdownForSpeech(lastAssistant));
     if (!rawSpeech) {
       return sseResponse(async ({ send }) => {
         send({ type: 'done', text: "Qaysi matnni ovozga aylantiray? Masalan: `/ovoz Assalomu alaykum, do'stlar!`", plan: undefined });
@@ -358,16 +362,25 @@ async function handleChatRequest(req) {
         send({ type: 'status', text: 'Ovoz tayyorlanyapti... 🎙️' });
         // Foydalanuvchi o'zi yozgan matndagi imlo xatolarini tuzatamiz (AI javobi allaqachon toza).
         const speechText = source === 'previous' ? rawSpeech.slice(0, 3000) : await polishForSpeech(ai, rawSpeech.slice(0, 3000));
-        const mp3 = await generateSpeechMp3(ai, speechText);
-        const stored = await storeSpeech(mp3, { email });
+        const out = await speakAs({ ai, email, text: speechText, voice: hint.voice || undefined, expressive: true, settings });
+        const stored = await storeSpeech(out.mp3, { email });
+        const extra =
+          out.voice === 'clone'
+            ? `\n\n🎙 Klon ovoz paketingizda yana **${out.credits}** ta qoldi.`
+            : `\n\n_Boshqa ovoz: «erkak ovozida o'qib ber», «ayol ovozida…» yoki «mening ovozimda…» deb yozing — yoki [Ovoz studiyasi](/ovoz)._`;
         send({
           type: 'done',
-          text: `Mana, ovozli variant tayyor 🔊\n\n> ${speechText.slice(0, 600).replace(/\n+/g, ' ')}${speechText.length > 600 ? '…' : ''}`,
+          text: `Mana, ovozli variant tayyor 🔊 (${out.label})\n\n> ${speechText.slice(0, 600).replace(/\n+/g, ' ')}${speechText.length > 600 ? '…' : ''}${extra}`,
           audio: { ...stored, mimeType: 'audio/mpeg', filename: 'toshkentgpt-ovoz.mp3', text: speechText.slice(0, 3000) },
           plan: await applyUsage(),
         });
-        recordEvent({ channel: 'web', kind: 'ovoz', email, ok: true, ms: Date.now() - startedAt });
+        recordEvent({ channel: 'web', kind: 'ovoz', email, ok: true, ms: Date.now() - startedAt, model: out.voiceName });
       } catch (error) {
+        if (error instanceof VoiceError) {
+          // Klon yo'q / paket tugagan — limitni sarflamaymiz, yo'l ko'rsatamiz.
+          send({ type: 'done', text: `${error.message}\n\n👉 [Ovoz studiyasi](/ovoz)`, plan: undefined });
+          return;
+        }
         console.error('Ovoz yaratishda xato:', error);
         recordEvent({ channel: 'web', kind: 'ovoz', email, ok: false, ms: Date.now() - startedAt, error: error?.message });
         send({ type: 'error', message: friendlyAiError(error) });

@@ -4,10 +4,15 @@
 // yuboriladi — alohida kutubxona shart emas.
 // ============================================================
  
+// TELEGRAM_API_BASE — faqat sinov (test) uchun; odatda bo'sh qoladi.
+export function telegramApiRoot() {
+  return (process.env.TELEGRAM_API_BASE || 'https://api.telegram.org').replace(/\/+$/, '');
+}
+
 function apiBase() {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) throw new Error("TELEGRAM_BOT_TOKEN .env.local'da sozlanmagan");
-  return `https://api.telegram.org/bot${token}`;
+  return `${telegramApiRoot()}/bot${token}`;
 }
  
 function escapeHtml(s) {
@@ -53,7 +58,7 @@ export async function downloadTelegramFile(fileId) {
     throw new Error('Fayl juda katta (10 MB dan oshmasin).');
   }
   const token = process.env.TELEGRAM_BOT_TOKEN;
-  const fileRes = await fetch(`https://api.telegram.org/file/bot${token}/${filePath}`, {
+  const fileRes = await fetch(`${telegramApiRoot()}/file/bot${token}/${filePath}`, {
     signal: AbortSignal.timeout(30000),
   });
   if (!fileRes.ok) throw new Error("Faylni yuklab bo'lmadi.");
@@ -153,3 +158,86 @@ export async function sendTelegramChatAction(chatId, action = 'typing') {
   }).catch(() => {});
 }
  
+
+// ============================================================
+// v2.6.0: admin chatiga tugmali xabar (to'lov cheki) va tugma bosilganda
+// javob berish. Admin chati — TELEGRAM_CHAT_ID (to'lov xabarnomalari
+// ilgari ham shu yerga kelardi).
+// ============================================================
+export function adminChatId() {
+  return process.env.TELEGRAM_CHAT_ID || '';
+}
+
+export function telegramConfigured() {
+  return Boolean(process.env.TELEGRAM_BOT_TOKEN && adminChatId());
+}
+
+export async function tgCall(method, payload) {
+  const res = await fetch(`${apiBase()}/${method}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || data?.ok === false) throw new Error(`Telegram ${method} xatosi: ${data?.description || res.status}`);
+  return data?.result;
+}
+
+/** Oddiy matn (HTML formatsiz) + ixtiyoriy inline tugmalar. Xabar obyektini qaytaradi. */
+export async function sendTelegramText(chatId, text, inlineKeyboard) {
+  return tgCall('sendMessage', {
+    chat_id: chatId,
+    text: String(text).slice(0, 4000),
+    ...(inlineKeyboard ? { reply_markup: { inline_keyboard: inlineKeyboard } } : {}),
+  });
+}
+
+/** Rasm (masalan to'lov cheki) + izoh + inline tugmalar. Xabar obyektini qaytaradi. */
+export async function sendTelegramPhotoWithButtons(chatId, buffer, { caption, filename = 'chek.jpg', mimeType = 'image/jpeg', inlineKeyboard } = {}) {
+  const form = new FormData();
+  form.append('chat_id', String(chatId));
+  if (caption) form.append('caption', String(caption).slice(0, 1000));
+  if (inlineKeyboard) form.append('reply_markup', JSON.stringify({ inline_keyboard: inlineKeyboard }));
+  form.append('photo', new Blob([buffer], { type: mimeType }), filename);
+  const res = await fetch(`${apiBase()}/sendPhoto`, { method: 'POST', body: form });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || data?.ok === false) throw new Error(`Telegram sendPhoto xatosi: ${data?.description || res.status}`);
+  return data?.result;
+}
+
+export async function answerCallbackQuery(callbackQueryId, text, showAlert = false) {
+  return tgCall('answerCallbackQuery', { callback_query_id: callbackQueryId, text: String(text || '').slice(0, 190), show_alert: showAlert }).catch(() => null);
+}
+
+/** Tugmali xabarni yangilaydi: izoh/matnni almashtiradi va tugmalarni olib tashlaydi. */
+export async function finishButtonMessage(message, text) {
+  if (!message?.chat?.id || !message?.message_id) return null;
+  const base = { chat_id: message.chat.id, message_id: message.message_id, reply_markup: { inline_keyboard: [] } };
+  if (message.photo || message.document) {
+    return tgCall('editMessageCaption', { ...base, caption: String(text).slice(0, 1000) }).catch(() => null);
+  }
+  return tgCall('editMessageText', { ...base, text: String(text).slice(0, 4000) }).catch(() => null);
+}
+
+/** Admin chatiga oddiy xabar (sozlanmagan bo'lsa jim o'tadi). */
+export async function notifyAdminText(text) {
+  if (!telegramConfigured()) return null;
+  return sendTelegramText(adminChatId(), text).catch((err) => {
+    console.warn('[telegram] admin xabari yuborilmadi:', err?.message || err);
+    return null;
+  });
+}
+
+
+// v2.6.0: bot username (t.me havolalari uchun). TELEGRAM_BOT_USERNAME bo'lmasa —
+// getMe orqali bir marta so'raladi va eslab qolinadi.
+let cachedBotUsername = null;
+export async function getBotUsername() {
+  const fromEnv = (process.env.TELEGRAM_BOT_USERNAME || '').replace(/^@/, '').trim();
+  if (fromEnv) return fromEnv;
+  if (cachedBotUsername) return cachedBotUsername;
+  if (!process.env.TELEGRAM_BOT_TOKEN) return null;
+  const me = await tgCall('getMe', {}).catch(() => null);
+  cachedBotUsername = me?.username || null;
+  return cachedBotUsername;
+}

@@ -40,8 +40,13 @@ import {
   Info,
   CircleCheck,
   CircleAlert,
+  AudioLines,
+  X,
+  Image as ImageIcon,
+  Star,
 } from 'lucide-react';
 import Link from 'next/link';
+import { starsFor } from '@/lib/stars-price';
 import { formatRelative } from '@/lib/format';
 import { showToast } from '@/lib/toast';
 import { PLANS } from '@/app/plans';
@@ -424,6 +429,9 @@ const KIND_LABELS = {
   tts: 'Ovozli oʻqish',
   stt: 'Ovozdan matn',
   upload: 'Yuklash',
+  ovoz: 'Ovozga aylantirish',
+  klon: 'Ovoz klonlash',
+  payment: 'Toʻlov',
 };
 
 const CHANNEL_LABELS = { web: 'Sayt', telegram: 'Telegram', voice: 'Ovoz', klip: 'Klip' };
@@ -754,8 +762,25 @@ function ErrorsSection() {
 const DEFAULT_APP_SETTINGS = {
   announcement: { text: '', level: 'info', link: '', until: null, enabled: false },
   maintenance: { enabled: false, message: '' },
-  features: { autoTools: true, followups: true, thinkingSummaries: true, clips: true, videoAi: true, imageGen: true, cloudSync: true, shareLinks: true },
+  features: { autoTools: true, followups: true, thinkingSummaries: true, clips: true, videoAi: true, imageGen: true, cloudSync: true, shareLinks: true, voiceClone: true },
   limits: { maxUploadMb: 5120 },
+  voice: { packPrice: 50000, packCredits: 10, female: 'Kore', male: 'Charon' },
+  stars: { enabled: true, rate: 200 },
+};
+
+const VOICE_OPTIONS = {
+  female: [
+    { id: 'Kore', label: 'Kore — aniq va ishonchli' },
+    { id: 'Sulafat', label: 'Sulafat — iliq va mehribon' },
+    { id: 'Leda', label: 'Leda — yosh va jonli' },
+    { id: 'Achernar', label: 'Achernar — mayin va sokin' },
+  ],
+  male: [
+    { id: 'Charon', label: 'Charon — salmoqli, diktor' },
+    { id: 'Achird', label: 'Achird — samimiy' },
+    { id: 'Puck', label: 'Puck — quvnoq va jonli' },
+    { id: 'Algenib', label: 'Algenib — boʻgʻiqroq, jiddiy' },
+  ],
 };
 
 const ANNOUNCEMENT_LEVEL_OPTIONS = [
@@ -779,7 +804,59 @@ const FEATURE_OPTIONS = [
   { id: 'imageGen', label: 'Rasm chizish', hint: '/rasm buyrugʻi — AI orqali rasm yaratish' },
   { id: 'cloudSync', label: 'Bulutda saqlash', hint: 'Suhbatlar tarixi telefon va kompyuterda bir xil (Redis)' },
   { id: 'shareLinks', label: 'Suhbatni ulashish', hint: 'Foydalanuvchi suhbatni ommaviy havola bilan ulasha oladi' },
+  { id: 'voiceClone', label: 'Ovoz klonlash (pullik)', hint: 'Foydalanuvchi oʻz ovozini klonlaydi — paket karta + chek orqali sotiladi' },
 ];
+
+/** Admin: ovoz klonlash holati (necha ovoz band, to'xtaganmi) — "Ovoz" bloki ichida. */
+function VoiceAdminStatus() {
+  const [stats, setStats] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => {
+    fetch('/api/admin/voice', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setStats(d))
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
+  async function unblock() {
+    setBusy(true);
+    try {
+      const r = await fetch('/api/admin/voice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'unblock' }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d?.error || 'Xatolik');
+      setStats(d);
+      showToast('Ovoz klonlash qayta yoqildi.', 'success');
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!stats) return null;
+  return (
+    <div className="mt-3 rounded-lg border border-[var(--tg-border)] bg-[var(--tg-hover)] p-2.5 text-[11px] text-[var(--tg-text-2)]">
+      <p>
+        Klon ovozlar: <b>{stats.clones}</b> / {stats.capacity} (Google: bitta loyihada 200 tagacha)
+      </p>
+      {stats.blocked ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-[#E4A93B]">
+          <TriangleAlert size={12} />
+          <span>
+            Toʻxtatilgan: {stats.blocked.reason === 'billing' ? 'Google AI Studio’da billing (Paid Tier) yoqilmagan' : 'ovozlar chegarasi toʻlgan'} ·{' '}
+            {new Date(stats.blocked.at).toLocaleString('uz-UZ')}
+          </span>
+          <button type="button" onClick={unblock} disabled={busy} className="rounded-md border border-[var(--tg-border)] px-2 py-1 font-semibold text-[var(--tg-text-1)] disabled:opacity-50">
+            {busy ? 'Kuting…' : 'Qayta yoqish'}
+          </button>
+        </div>
+      ) : (
+        <p className="mt-1 text-[var(--tg-text-4)]">Ishlayapti. Talab: Google AI Studio loyihasida billing (Paid Tier 1) yoqilgan boʻlishi kerak.</p>
+      )}
+    </div>
+  );
+}
 
 function AnnouncementPreview({ announcement }) {
   const s = ANNOUNCEMENT_STYLES[announcement.level] || ANNOUNCEMENT_STYLES.info;
@@ -977,6 +1054,84 @@ function SettingsSection() {
               hint={f.hint}
             />
           ))}
+        </div>
+      </div>
+
+      {/* --- Ovoz (v2.6.0) --- */}
+      <div className="mb-4 rounded-xl border border-[var(--tg-border)] bg-[var(--tg-surface)] p-3">
+        <h3 className="mb-2 flex items-center gap-2 text-xs font-bold">
+          <AudioLines size={14} /> Ovoz
+        </h3>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label className={LABEL_CLS}>Klon paketi narxi (soʻm)</label>
+            <input
+              type="number"
+              min={1000}
+              value={settings.voice?.packPrice ?? 50000}
+              onChange={(e) => patch('voice', 'packPrice', Number(e.target.value))}
+              className={INPUT_CLS}
+            />
+          </div>
+          <div>
+            <label className={LABEL_CLS}>Paketdagi ovozlar soni</label>
+            <input
+              type="number"
+              min={1}
+              value={settings.voice?.packCredits ?? 10}
+              onChange={(e) => patch('voice', 'packCredits', Number(e.target.value))}
+              className={INPUT_CLS}
+            />
+          </div>
+          <div>
+            <label className={LABEL_CLS}>Standart ayol ovozi</label>
+            <select value={settings.voice?.female || 'Kore'} onChange={(e) => patch('voice', 'female', e.target.value)} className={INPUT_CLS}>
+              {VOICE_OPTIONS.female.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className={LABEL_CLS}>Standart erkak ovozi</label>
+            <select value={settings.voice?.male || 'Charon'} onChange={(e) => patch('voice', 'male', e.target.value)} className={INPUT_CLS}>
+              {VOICE_OPTIONS.male.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <VoiceAdminStatus />
+      </div>
+
+      {/* --- Telegram Stars (v2.6.0) --- */}
+      <div className="mb-4 rounded-xl border border-[var(--tg-border)] bg-[var(--tg-surface)] p-3">
+        <h3 className="mb-2 flex items-center gap-2 text-xs font-bold">
+          <Star size={14} /> Telegram Stars
+        </h3>
+        <label className="mb-3 flex items-center gap-2 text-xs">
+          <input type="checkbox" checked={settings.stars?.enabled !== false} onChange={(e) => patch('stars', 'enabled', e.target.checked)} />
+          Telegram botda va saytda ⭐ Stars bilan toʻlov (avtomatik, admin tasdigʻisiz)
+        </label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label className={LABEL_CLS}>1 ⭐ necha soʻm</label>
+            <input
+              type="number"
+              min={20}
+              max={5000}
+              value={settings.stars?.rate ?? 200}
+              onChange={(e) => patch('stars', 'rate', Number(e.target.value))}
+              className={INPUT_CLS}
+            />
+          </div>
+          <p className="self-end text-[11px] leading-relaxed text-[var(--tg-text-3)]">
+            Narxlar oʻzgarmaydi — ⭐ soni soʻmdagi narxdan hisoblanadi: Pro {starsFor(20000, settings.stars?.rate)} ⭐, Max {starsFor(50000, settings.stars?.rate)} ⭐, Pro Max{' '}
+            {starsFor(80000, settings.stars?.rate)} ⭐, ovoz paketi {starsFor(settings.voice?.packPrice ?? 50000, settings.stars?.rate)} ⭐.
+          </p>
         </div>
       </div>
 
@@ -1339,7 +1494,7 @@ function Dashboard() {
  
   const [amounts, setAmounts] = useState({}); // { [requestId]: "20000" }
  
-  async function approve(id, months) {
+  async function approve(id, months, kind) {
     setApprovingId(id);
     try {
       const res = await fetch('/api/admin/approve', {
@@ -1347,9 +1502,49 @@ function Dashboard() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, months }),
       });
-      if (!res.ok) throw new Error((await res.json())?.error || 'Xatolik');
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || 'Xatolik');
       setRequests((prev) => prev.filter((r) => r.id !== id));
-      showToast(`Tasdiqlandi — ${months} oylik tarif berildi.`, 'success');
+      showToast(kind === 'voice' ? `Tasdiqlandi — +${data?.request?.credits || ''} ta klon ovoz.` : `Tasdiqlandi — ${months} oylik tarif berildi.`, 'success');
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setApprovingId(null);
+    }
+  }
+
+  // v2.6.0: Telegram Stars to'lovini qaytarish (⭐ Telegram orqali qaytadi, tarif oyi / kreditlar olinadi).
+  async function refundStars(id) {
+    if (!window.confirm('Stars toʻlovi qaytarilsinmi? Foydalanuvchiga ⭐ qaytadi, berilgan tarif oyi yoki ovoz kreditlari olib qoʻyiladi.')) return;
+    setApprovingId(id);
+    try {
+      const res = await fetch('/api/admin/stars-refund', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || 'Xatolik');
+      setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, status: 'refunded' } : o)));
+      showToast('Stars qaytarildi.', 'success');
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setApprovingId(null);
+    }
+  }
+
+  async function reject(id) {
+    setApprovingId(id);
+    try {
+      const res = await fetch('/api/admin/approve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, action: 'reject' }),
+      });
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || 'Xatolik');
+      setRequests((prev) => prev.filter((r) => r.id !== id));
+      showToast('Rad etildi.', 'success');
     } catch (err) {
       showToast(err.message, 'error');
     } finally {
@@ -1745,7 +1940,8 @@ function Dashboard() {
  
         {/* --- To'lov so'rovlari --- */}
         <section id="tolovlar" className="scroll-mt-20">
-          <h2 className="mb-3 text-sm font-bold">Toʻlov soʻrovlari</h2>
+          <h2 className="mb-1 text-sm font-bold">Toʻlov soʻrovlari</h2>
+          <p className="mb-3 text-[11px] text-[var(--tg-text-4)]">Karta + chek. Telegram’dagi ✅ / ❌ tugmalari bilan ham tasdiqlanadi.</p>
  
           {requestsLoading && (
             <div className="flex items-center gap-2 text-sm text-[var(--tg-text-3)]">
@@ -1759,7 +1955,7 @@ function Dashboard() {
 
           {orders.length > 0 && (
             <div className="mb-4 rounded-xl border border-[var(--tg-border)] bg-[var(--tg-surface)] p-3">
-              <p className="mb-2 text-xs font-semibold text-[var(--tg-text-2)]">Avtomatik toʻlovlar (Payme / Click) — tarif oʻzi yoqiladi</p>
+              <p className="mb-2 text-xs font-semibold text-[var(--tg-text-2)]">Avtomatik toʻlovlar (Payme / Click / ⭐ Stars) — tarif oʻzi yoqiladi</p>
               <ul className="divide-y divide-[var(--tg-border)] text-xs">
                 {orders.map((o) => (
                   <li key={o.id} className="flex items-center justify-between gap-2 py-1.5">
@@ -1776,8 +1972,27 @@ function Dashboard() {
                             : 'bg-[var(--tg-hover-strong)] text-[var(--tg-text-3)]'
                       }`}
                     >
-                      {o.provider === 'click' ? 'Click' : 'Payme'} · {o.status === 'paid' ? `${Number(o.amount).toLocaleString('uz-UZ')} soʻm` : o.status === 'cancelled' ? 'bekor' : 'kutilmoqda'}
+                      {o.provider === 'stars' ? '⭐ Stars' : o.provider === 'click' ? 'Click' : 'Payme'} ·{' '}
+                      {o.status === 'paid'
+                        ? o.provider === 'stars'
+                          ? `${o.stars} ⭐`
+                          : `${Number(o.amount).toLocaleString('uz-UZ')} soʻm`
+                        : o.status === 'refunded'
+                          ? 'qaytarildi'
+                          : o.status === 'cancelled'
+                            ? 'bekor'
+                            : 'kutilmoqda'}
                     </span>
+                    {o.provider === 'stars' && o.status === 'paid' && (
+                      <button
+                        type="button"
+                        disabled={approvingId === o.id}
+                        onClick={() => refundStars(o.id)}
+                        className="flex-shrink-0 rounded-md border border-[var(--tg-border)] px-1.5 py-0.5 text-[10px] text-[var(--tg-text-3)] hover:text-[#F87171]"
+                      >
+                        Qaytarish
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -1786,47 +2001,75 @@ function Dashboard() {
  
           <ul className="space-y-2">
             {requests.map((r) => {
-              const planPrice = PLANS[r.plan]?.priceAmount || 0;
+              const isVoice = r.kind === 'voice';
+              const planPrice = isVoice ? Number(r.amount) || 0 : PLANS[r.plan]?.priceAmount || 0;
               const enteredAmount = amounts[r.id] ?? String(planPrice || '');
               const computedMonths = planPrice > 0 ? Math.max(1, Math.round(Number(enteredAmount) / planPrice)) : 1;
- 
+
               return (
-                <li
-                  key={r.id}
-                  className="rounded-xl border border-[var(--tg-border)] bg-[var(--tg-surface)] p-3"
-                >
-                  <div className="mb-2.5 flex items-center justify-between">
-                    <div>
-                      <p className="text-sm font-semibold">{r.planName}</p>
-                      <p className="text-xs text-[var(--tg-text-3)]">
+                <li key={r.id} className="rounded-xl border border-[var(--tg-border)] bg-[var(--tg-surface)] p-3">
+                  <div className="mb-2.5 flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-1.5 text-sm font-semibold">
+                        {isVoice && <AudioLines size={14} className="text-[#9F94FF]" />}
+                        {r.planName}
+                        {r.amount ? <span className="text-xs font-normal text-[var(--tg-text-3)]">· {Number(r.amount).toLocaleString('uz-UZ')} soʻm</span> : null}
+                      </p>
+                      <p className="truncate text-xs text-[var(--tg-text-3)]">
                         {r.name ? `${r.name} — ` : ''}
                         {r.email}
                       </p>
                       <p className="text-[10px] text-[var(--tg-text-4)]">{new Date(r.createdAt).toLocaleString('uz-UZ')}</p>
                     </div>
+                    {r.hasReceipt ? (
+                      <a
+                        href={`/api/admin/receipt?id=${encodeURIComponent(r.id)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex flex-shrink-0 items-center gap-1 rounded-lg border border-[var(--tg-border)] px-2 py-1 text-[11px] font-medium text-[var(--tg-text-2)] hover:bg-[var(--tg-hover)]"
+                      >
+                        <ImageIcon size={12} /> Chek
+                      </a>
+                    ) : (
+                      <span className="flex-shrink-0 rounded-lg px-2 py-1 text-[10px] text-[var(--tg-text-4)]">chek yoʻq</span>
+                    )}
                   </div>
- 
-                  <div className="flex items-center gap-2">
-                    <div className="flex-1">
-                      <label className="mb-1 block text-[10px] text-[var(--tg-text-4)]">
-                        Kelgan summa (soʻm) — {planPrice.toLocaleString('uz-UZ')} soʻm/oy
-                      </label>
-                      <input
-                        type="number"
-                        value={enteredAmount}
-                        onChange={(e) => setAmounts((prev) => ({ ...prev, [r.id]: e.target.value }))}
-                        className="w-full rounded-lg border border-[var(--tg-border)] bg-[var(--tg-hover)] px-2.5 py-1.5 text-xs text-[var(--tg-text-1)] outline-none focus:border-[var(--tg-border-strong)]"
-                      />
-                    </div>
+
+                  <div className="flex items-end gap-2">
+                    {isVoice ? (
+                      <p className="flex-1 text-[11px] text-[var(--tg-text-3)]">
+                        Tasdiqlansa: +{r.credits} ta klon ovoz qoʻshiladi. Chekni tekshiring (Telegram’da ham keladi).
+                      </p>
+                    ) : (
+                      <div className="flex-1">
+                        <label className="mb-1 block text-[10px] text-[var(--tg-text-4)]">
+                          Kelgan summa (soʻm) — {planPrice.toLocaleString('uz-UZ')} soʻm/oy
+                        </label>
+                        <input
+                          type="number"
+                          value={enteredAmount}
+                          onChange={(e) => setAmounts((prev) => ({ ...prev, [r.id]: e.target.value }))}
+                          className="w-full rounded-lg border border-[var(--tg-border)] bg-[var(--tg-hover)] px-2.5 py-1.5 text-xs text-[var(--tg-text-1)] outline-none focus:border-[var(--tg-border-strong)]"
+                        />
+                      </div>
+                    )}
                     <button
-                      onClick={() => approve(r.id, computedMonths)}
+                      onClick={() => reject(r.id)}
                       disabled={approvingId === r.id}
-                      title={`${computedMonths} oylik tarif beriladi`}
-                      className="flex flex-shrink-0 items-center gap-1.5 self-end rounded-lg px-3 py-2 text-xs font-semibold text-[#0D0F14] disabled:opacity-50"
+                      title="Rad etish"
+                      className="flex flex-shrink-0 items-center gap-1 rounded-lg border border-[var(--tg-border)] px-2.5 py-2 text-xs font-medium text-[#F87171] disabled:opacity-50"
+                    >
+                      <X size={14} /> Rad
+                    </button>
+                    <button
+                      onClick={() => approve(r.id, computedMonths, r.kind)}
+                      disabled={approvingId === r.id}
+                      title={isVoice ? `+${r.credits} ta ovoz` : `${computedMonths} oylik tarif beriladi`}
+                      className="flex flex-shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-[#0D0F14] disabled:opacity-50"
                       style={{ background: 'linear-gradient(135deg, #E4A93B, #2F9E96)' }}
                     >
                       {approvingId === r.id ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
-                      {computedMonths} oy
+                      {isVoice ? 'Tasdiqlash' : `${computedMonths} oy`}
                     </button>
                   </div>
                 </li>

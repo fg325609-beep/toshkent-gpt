@@ -6,15 +6,19 @@
 //
 //  * PlanCard       — tarif kartasi (yangi dizayn)
 //  * PaymentOptions — Payme / Click (tarif darhol yoqiladi) + zaxira:
-//                     kartaga o'tkazma (admin tasdiqlaydi)
+//                     kartaga o'tkazma + CHEK rasmi (v2.6.0: admin Telegram'da
+//                     bitta tugma bilan tasdiqlaydi); ovoz klonlash paketi ham;
+//                     v2.6.0: ⭐ Telegram Stars (bot orqali, darhol yoqiladi)
 //  * OrderStatus    — to'lov sahifasidan qaytgach natijani kutish
 // ============================================================
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Check, Copy, Sparkles, Zap, Crown, Flame, CreditCard, ChevronDown, ShieldCheck, Loader2, PartyPopper, XCircle } from 'lucide-react';
+import { Check, Copy, Sparkles, Zap, Crown, Flame, CreditCard, ChevronDown, ShieldCheck, Loader2, PartyPopper, XCircle, ImageUp, AudioLines, Star, Send } from 'lucide-react';
 import { PLANS, PAYMENT_CARD } from '@/app/plans';
 import { showToast } from '@/lib/toast';
 import BrandMark from '@/components/BrandMark';
+import { imageToJpegDataUrl } from '@/lib/media-prep';
+import { starsFor } from '@/lib/stars-price';
 
 export const TIER_ICON = { lite: Sparkles, pro: Zap, max: Crown, promax: Flame };
 const TIER_TONE = { lite: 'slate', pro: 'teal', max: 'violet', promax: 'gold' };
@@ -123,17 +127,328 @@ function ProviderButton({ provider, busy, disabled, onClick }) {
   );
 }
 
+const PENDING_KEY = 'tg-pay-pending-v1';
+
+function readPending(key) {
+  try {
+    const all = JSON.parse(localStorage.getItem(PENDING_KEY) || '{}');
+    const v = all[key];
+    // 7 kundan eski kutilayotgan so'rovni eslab qolmaymiz.
+    return v && Date.now() - (v.at || 0) < 7 * 24 * 3600 * 1000 ? v.id : null;
+  } catch {
+    return null;
+  }
+}
+
+function writePending(key, id) {
+  try {
+    const all = JSON.parse(localStorage.getItem(PENDING_KEY) || '{}');
+    if (id) all[key] = { id, at: Date.now() };
+    else delete all[key];
+    localStorage.setItem(PENDING_KEY, JSON.stringify(all));
+  } catch {}
+}
+
+/** Kartaga o'tkazma: karta raqami + chek rasmini yuklash + holatni kuzatish. */
+function CardTransfer({ itemKey, payload, amountLabel, successText, onApproved }) {
+  const [copied, setCopied] = useState(false);
+  const [receipt, setReceipt] = useState(null); // data URL
+  const [preparing, setPreparing] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+  const [requestId, setRequestId] = useState(null);
+  const [status, setStatus] = useState(null); // pending | approved | rejected
+
+  useEffect(() => {
+    const id = readPending(itemKey);
+    if (id) {
+      setRequestId(id);
+      setStatus('pending');
+    }
+  }, [itemKey]);
+
+  useEffect(() => {
+    if (!requestId || status !== 'pending') return undefined;
+    let alive = true;
+    let timer;
+    const startedAt = Date.now();
+    async function tick() {
+      try {
+        const r = await fetch(`/api/upgrade-request?id=${encodeURIComponent(requestId)}`, { cache: 'no-store' });
+        if (r.status === 404) {
+          writePending(itemKey, null);
+          if (alive) {
+            setRequestId(null);
+            setStatus(null);
+          }
+          return;
+        }
+        const data = r.ok ? await r.json() : null;
+        const st = data?.request?.status;
+        if (alive && st && st !== 'pending') {
+          setStatus(st);
+          writePending(itemKey, null);
+          if (st === 'approved') onApproved?.(data.request);
+          return;
+        }
+      } catch {}
+      if (alive && Date.now() - startedAt < 45 * 60 * 1000) timer = setTimeout(tick, 6000);
+    }
+    timer = setTimeout(tick, 2500);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestId, status, itemKey]);
+
+  async function copyCard() {
+    try {
+      await navigator.clipboard.writeText(PAYMENT_CARD.number.replace(/\s+/g, ''));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {}
+  }
+
+  async function pickReceipt(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setError('');
+    setPreparing(true);
+    try {
+      setReceipt(await imageToJpegDataUrl(file));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setPreparing(false);
+    }
+  }
+
+  async function submit() {
+    if (!receipt) {
+      setError('Avval chek rasmini (skrinshot) yuklang.');
+      return;
+    }
+    setSending(true);
+    setError('');
+    try {
+      const res = await fetch('/api/upgrade-request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...payload, receipt }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.id) throw new Error(data?.error || 'Yuborib boʻlmadi — qayta urinib koʻring.');
+      writePending(itemKey, data.id);
+      setRequestId(data.id);
+      setStatus('pending');
+      setReceipt(null);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  if (status === 'approved') {
+    return (
+      <div className="flex flex-col items-center px-4 py-6 text-center">
+        <span className="tg-hero-icon tg-chip tg-chip-gold mb-3 h-14 w-14 rounded-2xl">
+          <PartyPopper size={24} />
+        </span>
+        <p className="text-[16px] font-bold">
+          <span className="tg-gradient-text">Toʻlov tasdiqlandi!</span>
+        </p>
+        <p className="mt-1 text-[13px] text-[var(--tg-text-3)]">{successText}</p>
+      </div>
+    );
+  }
+
+  if (status === 'pending') {
+    return (
+      <div className="flex flex-col items-center px-4 py-6 text-center" data-testid="pay-pending">
+        <BrandMark size={44} variant="hero" thinking />
+        <p className="mt-3 text-[15px] font-semibold">Chek yuborildi — tekshirilmoqda</p>
+        <p className="mt-1 max-w-sm text-[13px] text-[var(--tg-text-3)]">
+          Admin chekni koʻrib tasdiqlaydi (odatda bir necha daqiqa, 24 soatgacha). Shu sahifa oʻzi yangilanadi — yopib ketsangiz ham boʻladi.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4 px-4 py-4">
+      {status === 'rejected' && (
+        <p className="rounded-xl bg-[rgba(248,113,113,0.1)] px-3 py-2 text-[12.5px] text-[#F87171]">
+          Oldingi chek tasdiqlanmadi. Toʻlov aniq oʻtganiga ishonch hosil qilib, chekni qayta yuboring yoki «Taklif va shikoyat» orqali yozing.
+        </p>
+      )}
+      <ol className="space-y-2.5 text-[13px] text-[var(--tg-text-2)]">
+        <li className="flex gap-2.5">
+          <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-[var(--tg-hover-strong)] text-[11px] font-bold">1</span>
+          <span>
+            Quyidagi kartaga <b className="text-[var(--tg-text-1)]">{amountLabel}</b> oʻtkazing.
+          </span>
+        </li>
+        <li className="flex gap-2.5">
+          <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-[var(--tg-hover-strong)] text-[11px] font-bold">2</span>
+          <span>Toʻlov chekining skrinshotini yuklang va yuboring — admin tasdiqlashi bilan avtomatik yoqiladi.</span>
+        </li>
+      </ol>
+      <div className="relative overflow-hidden rounded-2xl p-4 text-white shadow-[var(--tg-shadow-md)]" style={{ background: 'linear-gradient(135deg,#1F2937,#0F172A 55%,#134E4A)' }}>
+        <div className="absolute -right-6 -top-8 h-28 w-28 rounded-full bg-[rgba(228,169,59,0.25)] blur-2xl" />
+        <p className="text-[11px] uppercase tracking-[0.16em] text-white/60">{PAYMENT_CARD.bank}</p>
+        <p className="mt-3 font-mono text-[18px] font-semibold tracking-[0.12em]">{PAYMENT_CARD.number}</p>
+        <div className="mt-3 flex items-center justify-between">
+          <p className="text-[12px] text-white/70">{PAYMENT_CARD.holder}</p>
+          <button type="button" onClick={copyCard} className="flex items-center gap-1.5 rounded-lg bg-white/10 px-2.5 py-1.5 text-[12px] font-medium backdrop-blur transition hover:bg-white/20">
+            {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? 'Nusxalandi' : 'Nusxalash'}
+          </button>
+        </div>
+      </div>
+
+      <label
+        className={`flex cursor-pointer items-center gap-3 rounded-2xl border border-dashed px-4 py-3 transition hover:bg-[var(--tg-hover)] ${
+          receipt ? 'border-[rgba(47,158,150,0.6)]' : 'border-[var(--tg-border-strong)]'
+        }`}
+      >
+        {receipt ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={receipt} alt="Chek" className="h-14 w-14 flex-shrink-0 rounded-lg object-cover" />
+        ) : (
+          <span className="tg-chip tg-chip-teal h-14 w-14 flex-shrink-0 rounded-xl">{preparing ? <Loader2 size={20} className="animate-spin" /> : <ImageUp size={22} />}</span>
+        )}
+        <span className="min-w-0 flex-1">
+          <span className="block text-[14px] font-semibold">{receipt ? 'Chek tayyor' : 'Chek rasmini yuklash'}</span>
+          <span className="block text-[12px] text-[var(--tg-text-3)]">{receipt ? 'Boshqa rasm tanlash uchun bosing' : 'Bank ilovasidagi toʻlov skrinshoti'}</span>
+        </span>
+        <input type="file" accept="image/*" className="sr-only" onChange={pickReceipt} data-testid="receipt-input" />
+      </label>
+
+      <button type="button" onClick={submit} disabled={sending || preparing || !receipt} className="tg-btn tg-btn-primary h-11 w-full text-[14px] disabled:opacity-60">
+        {sending ? <Loader2 size={16} className="animate-spin" /> : null}
+        <span className="relative">{sending ? 'Yuborilmoqda…' : 'Toʻladim — chekni yuborish'}</span>
+      </button>
+      {error && <p className="text-center text-[12px] text-[#F87171]">{error}</p>}
+    </div>
+  );
+}
+
+/** v2.6.0: ⭐ Telegram Stars — bot orqali to'lov, sahifa natijani o'zi kutadi. */
+function StarsPay({ payload, stars, amount, successText, onApproved }) {
+  const [phase, setPhase] = useState('idle'); // idle | opening | waiting | paid
+  const [link, setLink] = useState(null); // { url, token }
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (phase !== 'waiting' || !link?.token) return undefined;
+    let alive = true;
+    let timer;
+    const started = Date.now();
+    async function tick() {
+      try {
+        const r = await fetch(`/api/stars?token=${encodeURIComponent(link.token)}`, { cache: 'no-store' });
+        const d = await r.json().catch(() => null);
+        if (!alive) return;
+        if (d?.status === 'paid') {
+          setPhase('paid');
+          onApproved?.(d);
+          return;
+        }
+        if (r.status === 404) {
+          setPhase('idle');
+          setError('Toʻlov havolasi eskirdi — qaytadan bosing.');
+          return;
+        }
+      } catch {}
+      if (alive && Date.now() - started < 31 * 60 * 1000) timer = setTimeout(tick, 4000);
+    }
+    timer = setTimeout(tick, 3000);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [phase, link, onApproved]);
+
+  async function start() {
+    setError('');
+    setPhase('opening');
+    // Oyna darhol (bosish paytida) ochiladi — aks holda brauzer bloklashi mumkin.
+    const win = typeof window !== 'undefined' ? window.open('', '_blank') : null;
+    try {
+      const res = await fetch('/api/stars', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.url) throw new Error(data?.error || 'Toʻlovni boshlab boʻlmadi');
+      setLink({ url: data.url, token: data.token });
+      if (win) win.location.href = data.url;
+      setPhase('waiting');
+    } catch (err) {
+      if (win) win.close();
+      setError(err.message);
+      setPhase('idle');
+    }
+  }
+
+  if (phase === 'paid') {
+    return (
+      <div className="flex flex-col items-center px-4 py-6 text-center" data-testid="stars-paid">
+        <span className="tg-hero-icon tg-chip tg-chip-gold mb-3 h-14 w-14 rounded-2xl">
+          <PartyPopper size={24} />
+        </span>
+        <p className="text-[16px] font-bold">
+          <span className="tg-gradient-text">Toʻlov qabul qilindi!</span>
+        </p>
+        <p className="mt-1 text-[13px] text-[var(--tg-text-3)]">{successText}</p>
+      </div>
+    );
+  }
+
+  if (phase === 'waiting') {
+    return (
+      <div className="flex flex-col items-center px-4 py-6 text-center" data-testid="stars-waiting">
+        <BrandMark size={44} variant="hero" thinking />
+        <p className="mt-3 text-[15px] font-semibold">Telegram’da toʻlovni tasdiqlang</p>
+        <p className="mt-1 max-w-sm text-[13px] text-[var(--tg-text-3)]">
+          Botda «{stars} ⭐ toʻlash» tugmasini bosing. Toʻlov oʻtishi bilan shu sahifa oʻzi yangilanadi.
+        </p>
+        {link?.url && (
+          <a href={link.url} target="_blank" rel="noopener noreferrer" className="tg-btn tg-btn-secondary mt-4 h-10 px-4 text-[13px]">
+            <Send size={15} /> Telegram’ni ochish
+          </a>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3 px-4 py-4">
+      <p className="text-[13px] text-[var(--tg-text-2)]">
+        Narx oʻsha — <b className="text-[var(--tg-text-1)]">{amount.toLocaleString('ru-RU')} soʻm</b>, Stars’da{' '}
+        <b className="text-[var(--tg-text-1)]">{stars} ⭐</b>. Toʻlov Telegram ichida oʻtadi va darhol hisoblanadi — admin kutilmaydi.
+      </p>
+      <button type="button" onClick={start} disabled={phase === 'opening'} className="tg-btn tg-btn-primary h-11 w-full text-[14px] disabled:opacity-60" data-testid="stars-start">
+        {phase === 'opening' ? <Loader2 size={16} className="animate-spin" /> : <Star size={16} />}
+        <span className="relative">{`Telegram’da ${stars} ⭐ toʻlash`}</span>
+      </button>
+      {error && <p className="text-center text-[12px] text-[#F87171]">{error}</p>}
+    </div>
+  );
+}
+
 /**
- * planId — tanlangan tarif. manualStatus/onManualSubmit — eski "kartaga
- * o'tkazma" oqimi (admin tasdiqlaydi). Payme/Click ulangan bo'lsa ular
- * birinchi turadi va tarif to'lovdan so'ng darhol yoqiladi.
+ * To'lov oynasi.
+ *  planId  — tarif (Payme / Click ulangan bo'lsa ular birinchi; zaxira — karta + chek)
+ *  product — 'voice': ovoz klonlash paketi (Stars yoki karta + chek); pack = { price, credits }
+ *  onApproved(request) — karta to'lovi tasdiqlanganda (sahifa ochiq bo'lsa)
+ * (v2.5.0 dagi manualStatus/onManualSubmit endi kerak emas — karta oqimi shu yerda.)
  */
-export function PaymentOptions({ planId, manualStatus, onManualSubmit, onBack }) {
-  const plan = PLANS[planId];
+export function PaymentOptions({ planId, product, pack, onBack, onApproved }) {
+  const isVoice = product === 'voice';
+  const plan = isVoice ? null : PLANS[planId];
   const [methods, setMethods] = useState(null);
   const [busy, setBusy] = useState(null);
-  const [cardOpen, setCardOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [open, setOpen] = useState(null); // 'card' | 'stars' | null
 
   useEffect(() => {
     let alive = true;
@@ -146,8 +461,18 @@ export function PaymentOptions({ planId, manualStatus, onManualSubmit, onBack })
     };
   }, []);
 
-  const online = Boolean(methods?.payme || methods?.click);
-  const showCard = cardOpen || (methods && !online);
+  // Payme/Click faqat tariflar uchun; ovoz paketi — Stars yoki karta.
+  const online = !isVoice && Boolean(methods?.payme || methods?.click);
+  const starsOn = Boolean(methods?.stars);
+  const current = open ?? (methods && !online ? 'card' : null);
+  const showCard = current === 'card';
+  const toggle = (k) => setOpen(current === k ? 'none' : k);
+  const amount = isVoice ? Number(pack?.price || 0) : plan.priceAmount;
+  const stars = starsOn ? starsFor(amount, methods.stars.rate) : 0;
+  const successText = isVoice ? `${pack?.credits || 10} ta klon ovoz hisobingizga qoʻshildi.` : `${plan.name} tarifi yoqildi — 1 oy davomida foydalaning.`;
+  const title = isVoice ? 'Ovoz klonlash paketi' : plan.name;
+  const subtitle = isVoice ? `${pack?.credits || 10} ta klon ovozli audio · muddatsiz` : '1 oylik obuna';
+  const Icon = isVoice ? AudioLines : TIER_ICON[planId] || Sparkles;
 
   async function pay(provider) {
     setBusy(provider);
@@ -166,43 +491,20 @@ export function PaymentOptions({ planId, manualStatus, onManualSubmit, onBack })
     }
   }
 
-  async function copyCard() {
-    try {
-      await navigator.clipboard.writeText(PAYMENT_CARD.number.replace(/\s+/g, ''));
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {}
-  }
-
-  if (manualStatus === 'sent') {
-    return (
-      <div className="tg-panel flex flex-col items-center px-5 py-8 text-center">
-        <span className="tg-chip tg-chip-teal mb-3 h-12 w-12 rounded-2xl">
-          <Check size={22} />
-        </span>
-        <p className="text-[15px] font-semibold">Soʻrovingiz yuborildi!</p>
-        <p className="mt-1 text-[13px] text-[var(--tg-text-3)]">Toʻlov tekshirilgach, {plan.name} tarifi 24 soat ichida faollashadi.</p>
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-4">
       <div className="tg-panel tg-panel-accent flex items-center justify-between gap-3 p-4">
         <div className="flex items-center gap-3">
-          <span className={`tg-chip tg-chip-${TIER_TONE[planId] || 'gold'} h-10 w-10 rounded-xl`}>
-            {(() => {
-              const I = TIER_ICON[planId] || Sparkles;
-              return <I size={19} />;
-            })()}
+          <span className={`tg-chip tg-chip-${isVoice ? 'violet' : TIER_TONE[planId] || 'gold'} h-10 w-10 rounded-xl`}>
+            <Icon size={19} />
           </span>
           <div>
-            <p className="text-[15px] font-bold">{plan.name}</p>
-            <p className="text-[12px] text-[var(--tg-text-3)]">1 oylik obuna</p>
+            <p className="text-[15px] font-bold">{title}</p>
+            <p className="text-[12px] text-[var(--tg-text-3)]">{subtitle}</p>
           </div>
         </div>
         <p className="text-right text-[20px] font-extrabold leading-tight">
-          {plan.priceAmount.toLocaleString('ru-RU')}
+          {amount.toLocaleString('ru-RU')}
           <span className="block text-[11px] font-medium text-[var(--tg-text-3)]">soʻm</span>
         </p>
       </div>
@@ -224,62 +526,57 @@ export function PaymentOptions({ planId, manualStatus, onManualSubmit, onBack })
         </div>
       )}
 
+      {methods && starsOn && (
+        <div className="tg-group">
+          <button type="button" onClick={() => toggle('stars')} className="tg-row flex w-full items-center gap-3 px-4 py-3 text-left" data-testid="stars-row">
+            <span className="tg-chip tg-chip-gold h-[34px] w-[34px]">
+              <Star size={17} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[14px] font-medium">Telegram Stars — {stars} ⭐</span>
+              <span className="block text-[12px] text-[var(--tg-text-3)]">Telegram ichida, darhol yoqiladi</span>
+            </span>
+            <ChevronDown size={16} className={`text-[var(--tg-text-4)] transition ${current === 'stars' ? 'rotate-180' : ''}`} />
+          </button>
+          {current === 'stars' && (
+            <StarsPay payload={isVoice ? { product: 'voice' } : { plan: planId }} stars={stars} amount={amount} successText={successText} onApproved={onApproved} />
+          )}
+        </div>
+      )}
+
       {methods && (
         <div className="tg-group">
-          {online && (
+          {(online || starsOn) && (
             <button
               type="button"
-              onClick={() => setCardOpen((v) => !v)}
+              onClick={() => toggle('card')}
               className="tg-row flex w-full items-center gap-3 px-4 py-3 text-left"
             >
               <span className="tg-chip tg-chip-slate h-[34px] w-[34px]">
                 <CreditCard size={17} />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-[14px] font-medium">Kartaga oʻtkazma</span>
-                <span className="block text-[12px] text-[var(--tg-text-3)]">Qoʻlda tasdiqlanadi (24 soatgacha)</span>
+                <span className="block text-[14px] font-medium">Kartaga oʻtkazma + chek</span>
+                <span className="block text-[12px] text-[var(--tg-text-3)]">Admin chekni koʻrib tasdiqlaydi</span>
               </span>
               <ChevronDown size={16} className={`text-[var(--tg-text-4)] transition ${showCard ? 'rotate-180' : ''}`} />
             </button>
           )}
           {showCard && (
-            <div className="space-y-4 px-4 py-4">
-              <ol className="space-y-2.5 text-[13px] text-[var(--tg-text-2)]">
-                <li className="flex gap-2.5">
-                  <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-[var(--tg-hover-strong)] text-[11px] font-bold">1</span>
-                  <span>
-                    Quyidagi kartaga <b className="text-[var(--tg-text-1)]">{plan.priceLabel}</b> oʻtkazing.
-                  </span>
-                </li>
-                <li className="flex gap-2.5">
-                  <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-[var(--tg-hover-strong)] text-[11px] font-bold">2</span>
-                  <span>«Toʻladim» tugmasini bosing — admin tekshirib, tarifni yoqadi.</span>
-                </li>
-              </ol>
-              <div className="relative overflow-hidden rounded-2xl p-4 text-white shadow-[var(--tg-shadow-md)]" style={{ background: 'linear-gradient(135deg,#1F2937,#0F172A 55%,#134E4A)' }}>
-                <div className="absolute -right-6 -top-8 h-28 w-28 rounded-full bg-[rgba(228,169,59,0.25)] blur-2xl" />
-                <p className="text-[11px] uppercase tracking-[0.16em] text-white/60">{PAYMENT_CARD.bank}</p>
-                <p className="mt-3 font-mono text-[18px] font-semibold tracking-[0.12em]">{PAYMENT_CARD.number}</p>
-                <div className="mt-3 flex items-center justify-between">
-                  <p className="text-[12px] text-white/70">{PAYMENT_CARD.holder}</p>
-                  <button type="button" onClick={copyCard} className="flex items-center gap-1.5 rounded-lg bg-white/10 px-2.5 py-1.5 text-[12px] font-medium backdrop-blur transition hover:bg-white/20">
-                    {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? 'Nusxalandi' : 'Nusxalash'}
-                  </button>
-                </div>
-              </div>
-              <button type="button" onClick={onManualSubmit} disabled={manualStatus === 'sending'} className="tg-btn tg-btn-primary h-11 w-full text-[14px]">
-                {manualStatus === 'sending' ? <Loader2 size={16} className="animate-spin" /> : null}
-                <span className="relative">{manualStatus === 'sending' ? 'Yuborilmoqda…' : 'Toʻladim'}</span>
-              </button>
-              {manualStatus === 'error' && <p className="text-center text-[12px] text-[#F87171]">Xatolik yuz berdi, qayta urinib koʻring.</p>}
-            </div>
+            <CardTransfer
+              itemKey={isVoice ? 'voice' : `plan:${planId}`}
+              payload={isVoice ? { product: 'voice' } : { plan: planId }}
+              amountLabel={`${amount.toLocaleString('ru-RU')} soʻm`}
+              successText={successText}
+              onApproved={onApproved}
+            />
           )}
         </div>
       )}
 
       {onBack && (
         <button type="button" onClick={onBack} className="tg-btn tg-btn-ghost h-9 w-full text-[12.5px]">
-          ← Boshqa tarifni tanlash
+          {isVoice ? '← Orqaga' : '← Boshqa tarifni tanlash'}
         </button>
       )}
     </div>

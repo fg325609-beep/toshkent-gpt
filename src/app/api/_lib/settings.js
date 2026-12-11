@@ -12,12 +12,17 @@ import { getRedis } from './redis';
 //   maintenance  — texnik ishlar rejimi (chat o'chiriladi, xabar ko'rinadi)
 //   features     — alohida imkoniyatlarni yoqish/o'chirish
 //   limits       — sonli cheklovlar (masalan yuklash hajmi)
+//   voice        — ovoz klonlash paketi (narx, soni) va standart ovozlar
+//   stars        — Telegram Stars bilan to'lov (yoqish, 1 ⭐ necha so'm)
 // ============================================================
 
 const KEY = 'tg:settings';
 const CACHE_TTL_MS = 20_000;
 
 export const ANNOUNCEMENT_LEVELS = ['info', 'warn', 'success'];
+// tts.js'dagi VOICES bilan bir xil (bu fayl klientga ham kerak bo'lmasligi uchun ro'yxat shu yerda).
+export const FEMALE_VOICES = ['Kore', 'Sulafat', 'Leda', 'Achernar'];
+export const MALE_VOICES = ['Charon', 'Achird', 'Puck', 'Algenib'];
 
 export const DEFAULT_SETTINGS = Object.freeze({
   announcement: {
@@ -40,9 +45,22 @@ export const DEFAULT_SETTINGS = Object.freeze({
     imageGen: true, // /rasm — rasm chizish
     cloudSync: true, // v2.5.0: suhbatlar tarixini qurilmalar o'rtasida sinxronlash
     shareLinks: true, // v2.5.0: suhbatni ommaviy havola bilan ulashish
+    voiceClone: true, // v2.6.0: o'z ovozini klonlash (pullik paket)
   },
   limits: {
     maxUploadMb: 5120,
+  },
+  // v2.6.0: ovoz — klonlash paketi narxi va standart ovozlar.
+  voice: {
+    packPrice: 50000, // so'm
+    packCredits: 10, // paketdagi klon ovozli audiolar soni
+    female: 'Kore',
+    male: 'Charon',
+  },
+  // v2.6.0: Telegram Stars — narx so'mdagi narxdan avtomatik hisoblanadi.
+  stars: {
+    enabled: true,
+    rate: 200, // 1 ⭐ necha so'm (⭐ soni = narx / rate, yuqoriga yaxlitlanadi)
   },
 });
 
@@ -127,7 +145,24 @@ export function sanitizeSettings(input) {
         : d.limits.maxUploadMb,
   };
 
-  return { announcement, maintenance, features, limits };
+  const voice = {
+    packPrice: toInt(merged.voice?.packPrice, 1000, 10_000_000, d.voice.packPrice),
+    packCredits: toInt(merged.voice?.packCredits, 1, 1000, d.voice.packCredits),
+    female: FEMALE_VOICES.includes(merged.voice?.female) ? merged.voice.female : d.voice.female,
+    male: MALE_VOICES.includes(merged.voice?.male) ? merged.voice.male : d.voice.male,
+  };
+
+  const stars = {
+    enabled: toBool(merged.stars?.enabled, d.stars.enabled),
+    rate: toInt(merged.stars?.rate, 20, 5000, d.stars.rate),
+  };
+
+  return { announcement, maintenance, features, limits, voice, stars };
+}
+
+function toInt(v, min, max, fallback) {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n >= min && n <= max ? n : fallback;
 }
 
 /**

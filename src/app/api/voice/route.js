@@ -4,6 +4,7 @@ import { getUserState, resolveEffectivePlan, getUsageWindow, recordUsage, increm
 import { getUserProfile } from '../_lib/user-profile';
 import { buildSystemInstruction, withRetry, DEFAULT_MODEL } from '../_lib/ai-generation';
 import { generateSpeechMp3 } from '../_lib/tts';
+import { resolveVoiceFor } from '../_lib/voice';
 import { touchUser } from '../_lib/admin';
 import { recordEvent } from '../_lib/stats';
  
@@ -24,13 +25,14 @@ import { recordEvent } from '../_lib/stats';
 const API_KEY = process.env.GEMINI_API_KEY;
 const MODEL = process.env.GEMINI_VOICE_MODEL || DEFAULT_MODEL;
  
-// Kayfiyat -> ovoz ohangi. Til nomi oldiga qo'shiladi.
+// Kayfiyat -> ovoz ohangi (v2.6.0: Gemini 3.8 TTS'ning "style" maydoni uchun,
+// ingliz tilida — o'qilmaydi, faqat ohangni boshqaradi).
 const MOOD_TONE = {
-  sad: 'sokin, past va mehribon ohangda, shoshilmasdan, hamdardlik bilan',
-  tired: 'yumshoq, xotirjam va sokin ohangda, shoshilmasdan',
-  angry: 'xotirjam, bosiq va hurmat bilan, ovozini ko\'tarmasdan',
-  happy: 'quvnoq, jonli va samimiy ohangda',
-  neutral: 'samimiy, tabiiy va issiq ohangda',
+  sad: 'soft, calm and caring, slow, with empathy',
+  tired: 'gentle, calm and unhurried',
+  angry: 'calm, composed and respectful',
+  happy: 'cheerful, lively and warm',
+  neutral: 'warm, friendly and natural',
 };
  
 const LANG_PREFIX = {
@@ -182,8 +184,9 @@ export async function POST(req) {
     // Ovoz: til + kayfiyatga mos ohang.
     let audio = null;
     try {
-      const style = `${LANG_PREFIX[lang]}, ${MOOD_TONE[mood]}`;
-      audio = await generateSpeechMp3(ai, reply.slice(0, 1200), style);
+      // Foydalanuvchi tanlagan ovoz (ayol/erkak — Ovoz studiyasida); til matndan o'zi aniqlanadi.
+      const voice = await resolveVoiceFor(email, undefined).catch(() => undefined);
+      audio = await generateSpeechMp3(ai, reply.slice(0, 1200), { voice, style: MOOD_TONE[mood] });
     } catch (err) {
       // Ovoz chiqmasa ham javob MATNI ko'rinadi — suhbat to'xtab qolmaydi.
       console.error('Jonli suhbat — ovoz yaratishda xato:', err?.message || err);

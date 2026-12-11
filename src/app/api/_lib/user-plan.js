@@ -190,6 +190,18 @@ export async function setUserPlan(email, planId, months = 1) {
   });
 }
  
+// v2.6.0: Telegram Stars to'lovi qaytarilganda — berilgan oy(lar)ni qaytarib oladi.
+// Tarif boshqasiga o'zgargan bo'lsa tegmaydi; muddat tugab qolsa — Lite.
+export async function revokePlanMonths(email, planId, months = 1) {
+  return updatePlanFields(email, (state) => {
+    if (state.plan !== planId || !state.planExpiresAt) return null;
+    const end = new Date(state.planExpiresAt);
+    end.setMonth(end.getMonth() - months);
+    if (end.getTime() <= Date.now()) return { plan: 'lite', planExpiresAt: null };
+    return { planExpiresAt: end.toISOString() };
+  });
+}
+
 // Referral kabi qisqa muddatli sovg'alar uchun — OYLAB emas, KUNLAB tarif beradi.
 // Agar foydalanuvchida allaqachon YUQORIROQ (yoki bir xil) pullik tarif faol bo'lsa,
 // uni pastga tushirmaymiz — faqat Lite'da bo'lsa yoki xuddi shu tarifda bo'lsa yangilanadi.

@@ -22,7 +22,6 @@ export default function TariflarPage() {
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState('list'); // list | pay | order
   const [paymentPlanId, setPaymentPlanId] = useState('pro');
-  const [paymentStatus, setPaymentStatus] = useState('idle'); // idle | sending | sent | error
   const [trialStarting, setTrialStarting] = useState(false);
   const [orderId, setOrderId] = useState(null);
 
@@ -83,24 +82,15 @@ export default function TariflarPage() {
 
   function openUpgrade(planId) {
     setPaymentPlanId(planId);
-    setPaymentStatus('idle');
     setView('pay');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  async function requestUpgrade() {
-    setPaymentStatus('sending');
-    try {
-      const res = await fetch('/api/upgrade-request', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ plan: paymentPlanId }),
-      });
-      if (!res.ok) throw new Error((await res.json())?.error || 'Xato');
-      setPaymentStatus('sent');
-    } catch {
-      setPaymentStatus('error');
-    }
+  function refreshPlan() {
+    fetch('/api/plan')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => data && setPlanInfo(data))
+      .catch(() => {});
   }
 
   if (status !== 'authenticated' || loading) return <PageLoader label="Tariflar yuklanmoqda…" />;
@@ -118,7 +108,7 @@ export default function TariflarPage() {
   if (view === 'pay') {
     return (
       <PageShell title={`${PLANS[paymentPlanId].name} tarifiga oʻtish`} subtitle="Xavfsiz toʻlov" back="/tariflar" width="sm">
-        <PaymentOptions planId={paymentPlanId} manualStatus={paymentStatus} onManualSubmit={requestUpgrade} onBack={() => setView('list')} />
+        <PaymentOptions planId={paymentPlanId} onBack={() => setView('list')} onApproved={refreshPlan} />
       </PageShell>
     );
   }
@@ -148,7 +138,7 @@ export default function TariflarPage() {
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Callout icon={ShieldCheck} tone="teal" title="Xavfsiz toʻlov">
-          Payme va Click orqali — karta maʼlumotlari bizga kelmaydi.
+          Payme, Click yoki kartaga oʻtkazma + chek — karta maʼlumotlaringiz bizga kelmaydi.
         </Callout>
         <Callout icon={Zap} tone="gold" title="Darhol yoqiladi">
           Onlayn toʻlovdan soʻng tarif bir necha soniyada faollashadi.

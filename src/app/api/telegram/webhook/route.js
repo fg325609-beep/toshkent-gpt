@@ -32,8 +32,20 @@ import {
   downloadTelegramFile,
 } from '../../_lib/telegram';
 import { streamFreeLLM, hasFreeProviders, buildMessages } from '../../_lib/free-llm';
-import { generateSpeechMp3, polishForSpeech } from '../../_lib/tts';
-import { isTtsRequest, extractTtsText } from '@/lib/tts-intent';
+import { polishForSpeech } from '../../_lib/tts';
+import { speakAs, VoiceError } from '../../_lib/voice';
+import { handlePaymentCallback } from '../../_lib/payments';
+import {
+  starsMenu,
+  starsEnabled,
+  handleStarsButton,
+  answerStarsPreCheckout,
+  handleStarsPaid,
+  handleStarsStart,
+  handlePaySupport,
+} from '../../_lib/stars';
+import { sendTelegramText } from '../../_lib/telegram';
+import { isTtsRequest, extractTtsText, detectVoiceHint } from '@/lib/tts-intent';
 import { isUserBlocked, containsProfanity, recordViolation } from '../../_lib/moderation';
 import { recordEvent } from '../../_lib/stats';
 import { getSettings } from '../../_lib/settings';
@@ -81,8 +93,11 @@ Buyruqlar:
 /prezentatsiya <mavzu> — PowerPoint (.pptx) tayyorlayman
 /klip <YouTube havola> — podkastdan hookʼli qisqa kliplar (Max/Pro Max)
 /ovoz <matn> — matnni ovozga (MP3) aylantirish
+/ovoz erkak <matn> — erkak ovozida (/ovoz ayol, /ovoz klon — oʻz ovozingiz)
 /yangi — suhbatni boshidan boshlash (eski gaplarni unutaman)
 /holat — tarif va bugungi limit
+/tolov — tarif yoki ovoz paketini ⭐ Telegram Stars bilan olish
+/paysupport — toʻlov boʻyicha yordam
 /yordam — shu roʻyxat
 
 Sayt: ${SITE_URL}`;
@@ -170,6 +185,24 @@ export async function POST(req) {
   }
 
   const update = await req.json().catch(() => null);
+
+  // v2.6.0: tugmalar — foydalanuvchining ⭐ Stars tugmasi yoki admin chatidagi chek ✅ / ❌.
+  if (update?.callback_query) {
+    try {
+      if (String(update.callback_query.data || '').startsWith('stars:')) await handleStarsButton(update.callback_query);
+      else await handlePaymentCallback(update.callback_query);
+    } catch (err) {
+      console.error('Telegram tugma xatosi:', err);
+    }
+    return Response.json({ ok: true });
+  }
+
+  // v2.6.0: Telegram Stars — to'lovdan oldingi tekshiruv (10 soniya ichida javob kerak).
+  if (update?.pre_checkout_query) {
+    await answerStarsPreCheckout(update.pre_checkout_query);
+    return Response.json({ ok: true });
+  }
+
   const message = update?.message;
   if (!message?.chat?.id) {
     return Response.json({ ok: true });
@@ -190,9 +223,33 @@ export async function POST(req) {
     return Response.json({ ok: true });
   }
 
+  // v2.6.0: Telegram Stars to'lovi muvaffaqiyatli o'tdi.
+  if (message.successful_payment) {
+    await handleStarsPaid(message);
+    return Response.json({ ok: true });
+  }
+
+  if (/^\/paysupport(@\w+)?(\s|$)/i.test(text)) {
+    await handlePaySupport(message, text);
+    return Response.json({ ok: true });
+  }
+
+  if (/^\/(tolov|to'lov|toʻlov|stars|sotib)(@\w+)?$/i.test(text)) {
+    const menu = await starsMenu();
+    if (menu) await sendTelegramText(chatId, menu.text, menu.keyboard);
+    else await sendTelegramMessage(chatId, `Tarifni saytda oshirishingiz mumkin: ${SITE_URL}/tariflar`);
+    return Response.json({ ok: true });
+  }
+
   // --- "/start" yoki "/start <token>" — hisobni bog'lash ---
   if (text.startsWith('/start')) {
     const token = text.split(/\s+/)[1];
+
+    // v2.6.0: saytdagi "⭐ Telegram Stars" tugmasidan kelgan to'lov havolasi.
+    if (token && token.startsWith('pay_')) {
+      await handleStarsStart(message, token.slice(4));
+      return Response.json({ ok: true });
+    }
 
     if (token) {
       const email = await redis.get(linkTokenKey(token));
@@ -308,13 +365,22 @@ export async function POST(req) {
       lines.push(`📅 Tarif muddati: ${formatDate(userState.planExpiresAt)} gacha`);
     }
     lines.push(`\nTarifni oshirish: ${SITE_URL}/tariflar`);
-    await sendTelegramMessage(chatId, lines.join('\n'));
+    if (starsEnabled(settings)) {
+      await sendTelegramText(chatId, lines.join('\n'), [[{ text: '⭐ Tarifni Stars bilan oshirish', callback_data: 'stars:menu' }]]);
+    } else {
+      await sendTelegramMessage(chatId, lines.join('\n'));
+    }
     return Response.json({ ok: true });
   }
 
   if (win.count >= usageLimit) {
     const unlockLabel = win.unlockAt ? ` Soat ${formatTime(win.unlockAt)}da yana ishlata olasiz.` : ' Ertaga davom eting yoki tarifni oshiring.';
-    await sendTelegramMessage(chatId, `"${plan.name}" limitiga (${usageLimit} xabar) yetdingiz.${unlockLabel}`);
+    const limitText = `"${plan.name}" limitiga (${usageLimit} xabar) yetdingiz.${unlockLabel}`;
+    if (starsEnabled(settings)) {
+      await sendTelegramText(chatId, limitText, [[{ text: '⭐ Tarifni Stars bilan oshirish', callback_data: 'stars:menu' }]]);
+    } else {
+      await sendTelegramMessage(chatId, limitText);
+    }
     return Response.json({ ok: true });
   }
 
@@ -387,19 +453,29 @@ export async function POST(req) {
  
   // --- "/ovoz <matn>" yoki "... ovozga aylantirib ber" — MP3 ovoz (v2.4.1) ---
   if (text && !message.photo && !message.document && isTtsRequest(text)) {
-    const { text: rawSpeech } = extractTtsText(text, '');
+    const hint = detectVoiceHint(text);
+    const { text: rawSpeech } = extractTtsText(hint.text, '');
     if (!rawSpeech) {
-      await sendTelegramMessage(chatId, "Qaysi matnni ovozga aylantiray? Masalan: /ovoz Assalomu alaykum, do'stlar!");
+      await sendTelegramMessage(chatId, "Qaysi matnni ovozga aylantiray? Masalan: /ovoz Assalomu alaykum, do'stlar!\nErkak ovozida: /ovoz erkak Salom!");
       return Response.json({ ok: true });
     }
     try {
       await sendTelegramChatAction(chatId, 'record_voice');
       const speechText = await polishForSpeech(ai, rawSpeech.slice(0, 3000));
-      const mp3 = await generateSpeechMp3(ai, speechText);
-      await sendTelegramAudio(chatId, Buffer.from(mp3, 'base64'), 'toshkentgpt-ovoz.mp3', speechText.slice(0, 900));
+      const out = await speakAs({ ai, email, text: speechText, voice: hint.voice || undefined, expressive: true, settings });
+      const note = out.voice === 'clone' ? `\n\n🎙 Klon ovoz: yana ${out.credits} ta qoldi` : '';
+      await sendTelegramAudio(chatId, Buffer.from(out.mp3, 'base64'), 'toshkentgpt-ovoz.mp3', `${out.label}\n\n${speechText.slice(0, 850)}${note}`);
       await applyUsage();
-      recordEvent({ channel: 'telegram', kind: 'ovoz', email, ok: true, ms: Date.now() - startedAt });
+      recordEvent({ channel: 'telegram', kind: 'ovoz', email, ok: true, ms: Date.now() - startedAt, model: out.voiceName });
     } catch (error) {
+      if (error instanceof VoiceError) {
+        if (error.code === 'NO_CREDITS' && starsEnabled(settings)) {
+          await sendTelegramText(chatId, `${error.message}\n\nOvoz studiyasi: ${SITE_URL}/ovoz`, [[{ text: '⭐ Ovoz paketini Stars bilan olish', callback_data: 'stars:voice' }]]);
+          return Response.json({ ok: true });
+        }
+        await sendTelegramMessage(chatId, `${error.message}\n\nOvoz studiyasi: ${SITE_URL}/ovoz`);
+        return Response.json({ ok: true });
+      }
       console.error('Telegram /ovoz xatosi:', error);
       recordEvent({ channel: 'telegram', kind: 'ovoz', email, ok: false, ms: Date.now() - startedAt, error: error?.message });
       await sendTelegramMessage(chatId, friendlyAiError(error));

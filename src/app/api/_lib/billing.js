@@ -24,6 +24,7 @@ import { getRedis } from './redis';
 import { setUserPlan } from './user-plan';
 import { recordEvent } from './stats';
 import { PLANS } from '../../plans';
+import { notifyAdminText } from './telegram';
 
 const ORDER_TTL = 60 * 60 * 24 * 400;
 export const PAYME_TIMEOUT_MS = 12 * 60 * 60 * 1000; // Payme qoidasi: 12 soat
@@ -102,6 +103,16 @@ export async function createOrder({ email, name, plan, provider }) {
   return order;
 }
 
+/** v2.6.0: tayyor buyurtma yozuvini saqlash (Telegram Stars). */
+export async function insertOrder(order) {
+  const redis = getRedis();
+  if (!redis) throw new Error("To'lov uchun server sozlanmagan (Redis yo'q)");
+  await redis.set(orderKey(order.id), JSON.stringify(order), { ex: ORDER_TTL });
+  await redis.lpush('tg:orders', order.id);
+  redis.ltrim('tg:orders', 0, 999).catch(() => {});
+  return order;
+}
+
 export async function getOrder(id) {
   if (!id || !/^\d{6,24}$/.test(String(id))) return null;
   const redis = getRedis();
@@ -124,18 +135,11 @@ export async function recentOrders(limit = 50) {
 }
 
 async function notifyAdmin(text) {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  const chatId = process.env.TELEGRAM_CHAT_ID;
-  if (!token || !chatId) return;
-  await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ chat_id: chatId, text }),
-  }).catch(() => {});
+  await notifyAdminText(text);
 }
 
 /** To'lov tasdiqlandi — tarifni yoqish (takror chaqirilsa ham xavfsiz). */
-export async function fulfillOrder(order, { provider, providerTxnId } = {}) {
+export async function fulfillOrder(order, { provider, providerTxnId, channel = 'web' } = {}) {
   if (order.status === 'paid') return order;
   await setUserPlan(order.email, order.plan, order.months || 1);
   const next = {
@@ -146,9 +150,10 @@ export async function fulfillOrder(order, { provider, providerTxnId } = {}) {
     providerTxnId: providerTxnId || order.providerTxnId || null,
   };
   await saveOrder(next);
-  recordEvent({ channel: 'web', kind: 'payment', email: order.email, ok: true, model: provider || order.provider });
+  recordEvent({ channel, kind: 'payment', email: order.email, ok: true, model: provider || order.provider });
+  const via = next.provider === 'stars' ? `⭐ Telegram Stars — ${next.stars} ⭐` : `💳 ${next.provider}`;
   notifyAdmin(
-    `✅ Avtomatik to'lov qabul qilindi\n👤 ${order.name || ''} (${order.email})\n📦 ${order.planName} — ${Number(order.amount).toLocaleString('ru-RU')} so'm\n💳 ${provider || order.provider}\n🆔 ${order.id}`
+    `✅ Avtomatik to'lov qabul qilindi\n👤 ${order.name || ''} (${order.email})\n📦 ${order.planName} — ${Number(order.amount).toLocaleString('ru-RU')} so'm\n${via}\n🆔 ${order.id}`
   ).catch(() => {});
   return next;
 }

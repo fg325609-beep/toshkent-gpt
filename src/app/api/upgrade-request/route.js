@@ -1,9 +1,14 @@
 import { auth } from '@/auth';
-import { getRedis } from '../_lib/redis';
-import { PLANS } from '../../plans';
+import { createManualRequest, getRequest, publicRequest } from '../_lib/payments';
 
-const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
-const CHAT_ID = process.env.TELEGRAM_CHAT_ID;
+// ============================================================
+// Karta orqali to'lov so'rovi (v2.6.0: chek rasmi bilan).
+//   POST { plan: 'pro'|'max'|'promax' }  yoki  { product: 'voice' }
+//        + receipt: "data:image/jpeg;base64,..." (ixtiyoriy, tavsiya etiladi)
+//   GET  ?id=<so'rov ID> — o'z so'rovining holati (pending/approved/rejected)
+// Admin Telegram'da ✅/❌ tugmasi bilan yoki /admin sahifasida tasdiqlaydi.
+// ============================================================
+export const maxDuration = 30;
 
 export async function POST(req) {
   const session = await auth();
@@ -12,47 +17,31 @@ export async function POST(req) {
     return Response.json({ error: 'Avval tizimga kiring' }, { status: 401 });
   }
 
-  const { plan } = await req.json().catch(() => ({}));
-  if (!plan || !PLANS[plan] || !PLANS[plan].paid) {
-    return Response.json({ error: "Noto'g'ri tarif" }, { status: 400 });
+  const body = await req.json().catch(() => ({}));
+  try {
+    const request = await createManualRequest({
+      email,
+      name: session.user.name || null,
+      plan: body?.plan,
+      product: body?.product === 'voice' ? 'voice' : undefined,
+      receipt: typeof body?.receipt === 'string' ? body.receipt : null,
+    });
+    return Response.json({ ok: true, id: request.id, request: publicRequest(request) });
+  } catch (err) {
+    const status = err?.status || 500;
+    if (status >= 500) console.error("To'lov so'rovi xatosi:", err);
+    return Response.json({ error: err?.message || "So'rov yuborilmadi" }, { status });
   }
+}
 
-  const redis = getRedis();
-  if (!redis) {
-    return Response.json({ error: "Server sozlanmagan (Redis yo'q)" }, { status: 500 });
+export async function GET(req) {
+  const session = await auth();
+  const email = session?.user?.email;
+  if (!email) return Response.json({ error: 'Avval tizimga kiring' }, { status: 401 });
+  const id = new URL(req.url).searchParams.get('id');
+  const r = await getRequest(id);
+  if (!r || r.email !== String(email).toLowerCase()) {
+    return Response.json({ error: "So'rov topilmadi" }, { status: 404 });
   }
-
-  const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const request = {
-    id,
-    email,
-    name: session.user.name || null,
-    plan,
-    planName: PLANS[plan].name,
-    status: 'pending',
-    createdAt: new Date().toISOString(),
-  };
-
-  await redis.set(`tg:upgrade:${id}`, JSON.stringify(request));
-  await redis.lpush('tg:upgrade:pending', id);
-
-  if (BOT_TOKEN && CHAT_ID) {
-    const text =
-      `💳 Yangi to'lov so'rovi\n` +
-      `👤 ${request.name || ''} (${email})\n` +
-      `📦 Tarif: ${request.planName}\n` +
-      `🆔 ${id}\n\n` +
-      `Tasdiqlash uchun: /admin sahifasiga kiring.`;
-    try {
-      await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chat_id: CHAT_ID, text }),
-      });
-    } catch (err) {
-      console.error('Telegram xabarnomasi yuborilmadi:', err);
-    }
-  }
-
-  return Response.json({ ok: true, id });
+  return Response.json({ request: publicRequest(r) }, { headers: { 'Cache-Control': 'no-store' } });
 }

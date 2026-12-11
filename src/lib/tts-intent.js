@@ -14,8 +14,8 @@ const AP = "['ʻʼ’`‘]?"; // o'zbekcha tutuq belgisining barcha ko'rinishlar
 export const TTS_COMMAND_RE = /^\/(ovoz|tts|audio)(?:\s+([\s\S]+))?$/i;
 
 // Niyat: "<ovozga|ovozli|audio...> ... <aylantir|o'gir|qilib|...>"
-const VERB = `(aylantir|o${AP}gir|qilib|qil\\b|qilin|chiqarib|chiqar\\b|solib|o${AP}qib|aytib|айлантир|ўгир|қилиб|ўқиб)[^\\s:]*`;
-const NOUN = '(ovozga|ovozli|ovozda|ovoz\\s+qilib|ovoz\\s+qil|audioga|audio|tovushga|mp3|овозга|овозли|аудио)';
+const VERB = `(aylantir|o${AP}gir|qilib|qil\\b|qilin|chiqarib|chiqar\\b|solib|o${AP}qib|o${AP}qi(?!t)|aytib|gapir|айлантир|ўгир|қилиб|ўқиб|ўқи|гапир)[^\\s:]*`;
+const NOUN = '(ovozga|ovozli|ovozda|ovozida|ovoz\\s+qilib|ovoz\\s+qil|audioga|audio|tovushga|mp3|овозга|овозли|овозда|овозида|аудио)';
 export const TTS_INTENT_RE = new RegExp(
   [
     `${NOUN}(?:\\s+\\S+){0,2}?\\s+${VERB}`,
@@ -40,7 +40,8 @@ const FILLER_RE = new RegExp(
 );
 
 export function isTtsRequest(text) {
-  const t = String(text || '').trim();
+  // "erkak ovozida", "mening ovozimda" kabi iboralar neytral "ovozda"ga almashtirilib tekshiriladi.
+  const t = detectVoiceHint(String(text || '').trim()).text;
   if (!t) return false;
   if (TTS_COMMAND_RE.test(t)) return true;
   // Juda uzun matnlar (masalan maqola) ichida tasodifan "audio qil" bo'lsa —
@@ -107,3 +108,57 @@ export function stripMarkdownForSpeech(md) {
     .replace(/\s+/g, ' ')
     .trim();
 }
+
+// ============================================================
+// v2.6.0: qaysi ovozda o'qish — "erkak ovozida", "ayol ovozida",
+// "mening ovozimda" (klon), "/ovoz erkak <matn>", "мужским голосом",
+// "in a male voice"... Ibora matndan olib tashlanadi (o'qilmaydi) va
+// o'rniga neytral "ovozda" qo'yiladi — niyatni aniqlash buzilmasin.
+// Faqat -da/-ga/bilan shakllari ushlanadi: "Erkak ovozi baland" yoki
+// "Mening ovozim yo'qoldi" kabi oddiy gaplar ovoz tanlovi deb olinmaydi.
+// ============================================================
+const SUFFIX_UZ = '(?:da|ga|\\s+bilan)';
+const VOICE_HINTS = [
+  // klon (o'z ovozi)
+  { voice: 'clone', re: new RegExp(`(?:mening|o${AP}z(?:im)?(?:ning)?)\\s+ovozim${SUFFIX_UZ}|\\bovozim(?:da|\\s+bilan)\\b|klon(?:langan)?\\s+ovoz(?:im)?${SUFFIX_UZ}`, 'gi'), token: ' ovozda ' },
+  { voice: 'clone', re: /(?:менинг|ўз)\s+овозим(?:да|га|\s+билан)|овозимда/gi, token: ' овозда ' },
+  { voice: 'clone', re: /(?:моим|своим)(?:\s+собственным)?\s+голосом/gi, token: ' голосом ' },
+  { voice: 'clone', re: /\b(?:in|with)\s+my\s+(?:own\s+)?(?:cloned\s+)?voice\b/gi, token: ' voice over ' },
+  // erkak
+  { voice: 'male', re: new RegExp(`(?:erkak|yigit)(?:cha)?(?:\\s+kishi(?:ning)?)?\\s+ovoz(?:i)?${SUFFIX_UZ}`, 'gi'), token: ' ovozda ' },
+  { voice: 'male', re: /(?:эркак|йигит)\S*(?:\s+киши\S*)?\s+овоз(?:и)?(?:да|га|\s+билан)/gi, token: ' овозда ' },
+  { voice: 'male', re: /мужск\S*\s+голос\S*/gi, token: ' голосом ' },
+  { voice: 'male', re: /\b(?:in|with)\s+(?:a\s+)?(?:male|man's|men's)\s+voice\b/gi, token: ' voice over ' },
+  // ayol
+  { voice: 'female', re: new RegExp(`(?:ayol|qiz)(?:cha)?(?:\\s+kishi(?:ning)?)?\\s+ovoz(?:i)?${SUFFIX_UZ}`, 'gi'), token: ' ovozda ' },
+  { voice: 'female', re: /(?:аёл|қиз)\S*(?:\s+киши\S*)?\s+овоз(?:и)?(?:да|га|\s+билан)/gi, token: ' овозда ' },
+  { voice: 'female', re: /женск\S*\s+голос\S*/gi, token: ' голосом ' },
+  { voice: 'female', re: /\b(?:in|with)\s+(?:a\s+)?(?:female|woman's|women's)\s+voice\b/gi, token: ' voice over ' },
+];
+
+const CMD_VOICE_RE = /^\/(ovoz|tts|audio)\s+(erkak|ayol|klon|mening|men|male|female|me|эркак|аёл|муж|жен)\b[\s:,-]*/i;
+const CMD_VOICE_MAP = { erkak: 'male', male: 'male', эркак: 'male', муж: 'male', ayol: 'female', female: 'female', аёл: 'female', жен: 'female', klon: 'clone', mening: 'clone', men: 'clone', me: 'clone' };
+
+/**
+ * Ovoz tanlovini aniqlaydi.
+ * Qaytaradi: { voice: 'male'|'female'|'clone'|null, text } — text'da ibora olib tashlangan.
+ */
+export function detectVoiceHint(rawText) {
+  let text = String(rawText || '');
+  const cmd = text.match(CMD_VOICE_RE);
+  if (cmd) {
+    const voice = CMD_VOICE_MAP[cmd[2].toLowerCase()] || null;
+    return { voice, text: `/${cmd[1]} ${text.slice(cmd[0].length)}`.trim() };
+  }
+  let voice = null;
+  for (const h of VOICE_HINTS) {
+    h.re.lastIndex = 0;
+    if (h.re.test(text)) {
+      if (!voice) voice = h.voice;
+      h.re.lastIndex = 0;
+      text = text.replace(h.re, h.token);
+    }
+  }
+  return { voice, text: text.replace(/[ \t]{2,}/g, ' ').trim() };
+}
+

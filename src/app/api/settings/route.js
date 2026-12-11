@@ -15,6 +15,7 @@ export async function GET() {
       maintenance: s.maintenance,
       features: s.features,
       limits: s.limits,
+      voice: { packPrice: s.voice.packPrice, packCredits: s.voice.packCredits },
     },
     { headers: { 'Cache-Control': 'no-store' } }
   );

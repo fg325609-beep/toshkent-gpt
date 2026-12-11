@@ -22,7 +22,11 @@ const FAQ = [
   },
   {
     q: 'Matnni ovozga qanday aylantiraman?',
-    a: 'Chatga "/ovoz <matn>" deb yozing yoki oddiy qilib "... shu so\'zni ovozga aylantirib ber" deng — bot MP3 ovoz tayyorlaydi, chatning o\'zida tinglaysiz va yuklab olasiz. Har bir AI javobi ostidagi 🔊 tugmasi ham javobni ovozda o\'qib beradi. Telegram botda ham /ovoz ishlaydi.',
+    a: 'Chatga "/ovoz <matn>" deb yozing yoki oddiy qilib "... shu so\'zni ovozga aylantirib ber" deng — bot MP3 ovoz tayyorlaydi, chatning o\'zida tinglaysiz va yuklab olasiz. Erkak ovozi kerak bo\'lsa: "/ovoz erkak <matn>" yoki "erkak ovozida o\'qib ber". Ovoz matnning ma\'nosiga qarab hissiyot bilan (quvonch, hayajon, xotirjamlik) o\'qiladi. Chap paneldagi "Ovoz studiyasi"da ayol va erkak ovozlarni eshitib, tanlab olasiz. Telegram botda ham /ovoz ishlaydi.',
+  },
+  {
+    q: 'O\'z ovozimni klonlasam bo\'ladimi?',
+    a: 'Ha — "Ovoz studiyasi" → "Mening ovozim". Avval paket olasiz (10 ta klon ovozli audio — 50 000 so\'m; Pro va Pro Max tariflariga kirmaydi), keyin ekrandagi matnni 15–30 soniya o\'qib yozasiz va bitta rozilik gapini aytasiz — bir daqiqada ovozingiz tayyor. So\'ng chatda "mening ovozimda o\'qib ber" yoki "/ovoz klon <matn>" deb yozing. Faqat o\'z ovozingizni klonlash mumkin; ovoz modelini istalgan vaqt o\'chirasiz.',
   },
   {
     q: '/prezentatsiya buyrug\'i qanday ishlaydi?',
@@ -66,7 +70,11 @@ const FAQ = [
   },
   {
     q: 'Tarifni qanday sotib olaman?',
-    a: 'Sozlamalar → "Tariflar"dan tarifni tanlang va Payme yoki Click orqali to\'lang — tarif to\'lovdan so\'ng bir necha soniyada avtomatik yoqiladi. Kartaga o\'tkazma usuli ham bor (admin 24 soat ichida tasdiqlaydi).',
+    a: 'Sozlamalar → "Tariflar"dan tarifni tanlang va Payme yoki Click orqali to\'lang — tarif to\'lovdan so\'ng bir necha soniyada avtomatik yoqiladi. Yoki "Kartaga o\'tkazma + chek": ko\'rsatilgan kartaga pul o\'tkazasiz, chek skrinshotini yuklaysiz — admin tasdiqlashi bilan (odatda bir necha daqiqa, 24 soatgacha) tarif o\'zi yoqiladi.',
+  },
+  {
+    q: 'Telegram Stars bilan to\'lasa bo\'ladimi?',
+    a: 'Ha — narx o\'sha, faqat ⭐ da: Telegram botda /tolov deb yozing va tarifni tanlang yoki saytda to\'lov oynasidagi «Telegram Stars»ni bosing. To\'lov Telegram ichida o\'tadi va tarif (yoki ovoz paketi) darhol yoqiladi. Muammo bo\'lsa botda /paysupport deb yozing.',
   },
   {
     q: 'Google Pay orqali to\'lasa bo\'ladimi?',

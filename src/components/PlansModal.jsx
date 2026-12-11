@@ -9,7 +9,7 @@ import { PlanCard, PaymentOptions } from '@/components/billing';
 // "Tariflar" oynasi (chat ichida limitga yetilganda ochiladi) — 3 ko'rinish:
 //  - list:        barcha tariflar kartalar shaklida
 //  - trial-ended: bepul sinov limiti tugaganda
-//  - pay:         to'lov — Payme / Click (darhol) yoki kartaga o'tkazma
+//  - pay:         to'lov — Payme / Click (darhol) yoki kartaga o'tkazma + chek
 // v2.5.0: kartalar va to'lov /tariflar sahifasi bilan UMUMIY komponentlar.
 // ============================================================
 export default function PlansModal({
@@ -19,11 +19,9 @@ export default function PlansModal({
   currentPlanId,
   paymentPlanId,
   trialEndInfo,
-  paymentStatus,
   trialStarting,
   onStartTrial,
   onOpenUpgrade,
-  onRequestUpgrade,
   onGoToPayFromTrialEnd,
   onBackToList,
 }) {
@@ -69,7 +67,7 @@ export default function PlansModal({
           )}
 
           {view === 'pay' && (
-            <PaymentOptions planId={paymentPlanId} manualStatus={paymentStatus} onManualSubmit={onRequestUpgrade} onBack={onBackToList} />
+            <PaymentOptions planId={paymentPlanId} onBack={onBackToList} />
           )}
         </div>
       </div>

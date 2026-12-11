@@ -66,3 +66,31 @@ export async function getNotificationHistory(limit = 30) {
   return raw.map((r) => (typeof r === 'string' ? JSON.parse(r) : r));
 }
  
+
+/**
+ * v2.6.0: bitta foydalanuvchiga push (masalan "to'lov tasdiqlandi").
+ * VAPID sozlanmagan yoki obuna yo'q bo'lsa — jim o'tadi.
+ */
+export async function sendPushToUser(email, { title = 'ToshkentGPT', body, url = '/' } = {}) {
+  const vapidPublic = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+  const vapidPrivate = process.env.VAPID_PRIVATE_KEY;
+  if (!vapidPublic || !vapidPrivate || !email || !body) return 0;
+  let sent = 0;
+  try {
+    const { default: webpush } = await import('web-push');
+    webpush.setVapidDetails('mailto:admin@toshkent-gpt.vercel.app', vapidPublic, vapidPrivate);
+    const subs = await getUserSubscriptions(email);
+    for (const sub of subs) {
+      try {
+        await webpush.sendNotification(sub, JSON.stringify({ title, body, url }));
+        sent++;
+      } catch (err) {
+        if (err?.statusCode === 410 || err?.statusCode === 404) await removeSubscription(email, sub.endpoint).catch(() => {});
+      }
+    }
+  } catch (err) {
+    console.warn('[push] yuborilmadi:', err?.message || err);
+  }
+  return sent;
+}
+
