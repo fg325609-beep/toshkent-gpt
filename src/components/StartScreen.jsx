@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, ArrowRight, CodeXml } from 'lucide-react';
 import { COMMANDS } from '@/lib/commands';
 import BrandMark from './BrandMark';
 import TypeText from './fx/TypeText';
@@ -150,8 +150,19 @@ export default function StartScreen({ hero, firstName, onCommandPick, onSuggesti
           {children}
         </div>
 
+        {/* v2.9.0: Code rejimi haqida — Chat'dan farqini ko'rsatadigan havola */}
+        <Link href="/code" className="tg-code-hint tg-in mt-5" style={{ '--d': '420ms' }} data-testid="code-hint">
+          <span className="tg-mode-ico tg-mode-ico-code">
+            <CodeXml size={14} strokeWidth={2.4} />
+          </span>
+          <span className="min-w-0 truncate">
+            <b className="text-[var(--tg-text-1)]">Yangi · Code:</b> 3D animatsiyali video va oʻyinlar — kompyuteringiz kuchi bilan
+          </span>
+          <ArrowRight size={14} className="flex-shrink-0 text-[var(--tg-neon)]" />
+        </Link>
+
         {/* Tezkor boshlash — 3D ikonkali kartalar */}
-        <div className="mt-6 w-full">
+        <div className="mt-5 w-full">
           <p className="tg-in mb-2.5 px-1 text-[12px] font-semibold text-[var(--tg-text-3)]" style={{ '--d': '360ms' }}>
             Tezkor boshlash
           </p>

@@ -14,6 +14,7 @@ import { prepareAttachment, toApiAttachment } from '@/lib/upload';
 import { classifyFile } from '@/lib/upload-limits';
 import { showToast } from '@/lib/toast';
 import { APP_VERSION, CHANGELOG } from '@/lib/version';
+import { CODE_PLANS } from '@/lib/code-studio';
 import { isPushSupported, subscribeToPush, getCurrentPushSubscription } from '@/lib/push';
  
 import SignInScreen from '@/components/SignInScreen';
@@ -33,6 +34,11 @@ import { useTheme } from './use-theme';
 // ============================================================
 // Kirish darvozasi — avval Google orqali autentifikatsiyani tekshiradi.
 // ============================================================
+// v2.9.0: zastavka (splash) bir sahifa yuklanishida faqat BIR marta chiqadi. Chat | Code
+// almashtirgichi bilan qaytib kelganda (sahifa ichida o'tish) qayta ko'rsatilmaydi.
+// Serverda doim true — gidratsiya bilan mos (birinchi yuklanishda zastavka bor).
+let splashDone = false;
+
 export default function ToshkentGPTGate() {
   const { data: authData, status } = useSession();
  
@@ -148,7 +154,7 @@ function ToshkentGPT({ user }) {
   const [trialStarting, setTrialStarting] = useState(false);
   const [trialEndInfo, setTrialEndInfo] = useState(null); // { planId, unlockAt }
  
-  const [showSplash, setShowSplash] = useState(true);
+  const [showSplash, setShowSplash] = useState(() => !(typeof window !== 'undefined' && splashDone));
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
  
@@ -199,7 +205,13 @@ function ToshkentGPT({ user }) {
     sessionStorage.setItem(ALIVE_KEY, '1');
     setHydrated(true);
  
-    const t = setTimeout(() => setShowSplash(false), 1400);
+    const t = setTimeout(
+      () => {
+        splashDone = true;
+        setShowSplash(false);
+      },
+      splashDone ? 0 : 1400
+    );
  
     // Referral havolasi orqali kirgan bo'lsa (ToshkentGPTGate localStorage'ga
     // yozib qo'ygan), shu yerda "ishlatib" qo'yamiz — natija (bonus yoki xato)
@@ -1600,6 +1612,7 @@ function ToshkentGPT({ user }) {
           toggleRail(true);
         }}
         onNewChat={handleNewChat}
+        codeLocked={Boolean(planInfo) && !(CODE_PLANS.includes(planInfo.id) && planInfo.mode === 'active')}
       />
  
       {appSettings?.announcement?.text && !announceClosed && (

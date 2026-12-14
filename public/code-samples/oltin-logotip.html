@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<title>Oltin 3D logotip</title>
+<meta charset="utf-8">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#04060c}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<script type="module">
+// ToshkentGPT Code — namuna: oltin halqa, shisha shar, zarrachalar va nur.
+// Sahna vaqtning (t, soniya) funksiyasi — shuning uchun kadrma-kadr videoga aylanadi.
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+const W = innerWidth, H = innerHeight;
+const DUR = (window.TG && TG.duration) || 8;
+const portrait = H > W;
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(1);
+renderer.setSize(W, H);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+if (window.TG) window.TG.canvas = renderer.domElement;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x04060c, 0.035);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+const camera = new THREE.PerspectiveCamera(portrait ? 50 : 36, W / H, 0.1, 200);
+
+// --- Fon: gradient shar (oltin va zangori yog'du) ---
+const bg = new THREE.Mesh(
+  new THREE.SphereGeometry(80, 48, 32),
+  new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    uniforms: { uT: { value: 0 } },
+    vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec3 vP; uniform float uT;
+      void main(){
+        float y = vP.y * 0.5 + 0.5;
+        vec3 c = mix(vec3(0.006, 0.008, 0.016), vec3(0.016, 0.04, 0.075), smoothstep(0.0, 1.0, y));
+        float g1 = pow(max(0.0, 1.0 - length(vP.xy - vec2(0.42, 0.3 + 0.04 * sin(uT * 0.7)))), 3.0);
+        float g2 = pow(max(0.0, 1.0 - length(vP.xy - vec2(-0.45, -0.38))), 3.0);
+        c += vec3(0.04, 0.32, 0.29) * g1 * 0.45 + vec3(0.42, 0.29, 0.06) * g2 * 0.35;
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+  })
+);
+scene.add(bg);
+
+// --- Yorug'lik ---
+const key = new THREE.DirectionalLight(0xfff1d6, 2.2);
+key.position.set(3, 4, 5);
+scene.add(key);
+const rim = new THREE.PointLight(0x45e1d0, 30, 20, 2);
+scene.add(rim);
+const sweep = new THREE.PointLight(0xffd98a, 0, 14, 2);
+scene.add(sweep);
+
+// --- Obyektlar ---
+const group = new THREE.Group();
+scene.add(group);
+const gold = new THREE.MeshPhysicalMaterial({ color: 0xf6c860, metalness: 1, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.06 });
+const ring = new THREE.Mesh(new THREE.TorusGeometry(1.55, 0.2, 64, 220), gold);
+group.add(ring);
+const knot = new THREE.Mesh(new THREE.TorusKnotGeometry(0.62, 0.17, 280, 36, 2, 3), gold);
+group.add(knot);
+const glass = new THREE.Mesh(
+  new THREE.IcosahedronGeometry(0.42, 5),
+  new THREE.MeshPhysicalMaterial({ color: 0xbffcf4, metalness: 0, roughness: 0.04, transmission: 1, thickness: 0.6, ior: 1.45, clearcoat: 1 })
+);
+group.add(glass);
+const halo = new THREE.Mesh(
+  new THREE.TorusGeometry(2.2, 0.018, 16, 260),
+  new THREE.MeshBasicMaterial({ color: 0x45e1d0, transparent: true, opacity: 0.9 })
+);
+group.add(halo);
+
+// --- Zarrachalar (oltin va zangori) ---
+function dotTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, 'rgba(255,255,255,1)');
+  r.addColorStop(0.35, 'rgba(255,255,255,0.55)');
+  r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r;
+  g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const N = 4200;
+const pos = new Float32Array(N * 3);
+const col = new Float32Array(N * 3);
+const cTeal = new THREE.Color(0x45e1d0), cGold = new THREE.Color(0xf6c860);
+for (let i = 0; i < N; i++) {
+  const a = Math.random() * Math.PI * 2;
+  const r = 2.4 + Math.pow(Math.random(), 0.6) * 5.5;
+  pos[i * 3] = Math.cos(a) * r;
+  pos[i * 3 + 1] = (Math.random() - 0.5) * (0.5 + r * 0.25);
+  pos[i * 3 + 2] = Math.sin(a) * r;
+  const c = Math.random() < 0.55 ? cTeal : cGold;
+  col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+}
+const pGeo = new THREE.BufferGeometry();
+pGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+pGeo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+const pMat = new THREE.PointsMaterial({ size: 0.09, map: dotTexture(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
+const points = new THREE.Points(pGeo, pMat);
+points.rotation.x = 0.35;
+scene.add(points);
+
+// --- Matn (kanvasda chiziladi — oʻzbek harflari toʻgʻri chiqadi) ---
+function textPlane(text, { size, weight, height, gradient, color, width = 1800 }) {
+  const c = document.createElement('canvas');
+  c.width = width;
+  c.height = height;
+  const g = c.getContext('2d');
+  g.font = `${weight} ${size}px Inter, "Segoe UI", Roboto, Arial, sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  if (gradient) {
+    const gr = g.createLinearGradient(width * 0.15, 0, width * 0.85, 0);
+    gr.addColorStop(0, '#F6C860');
+    gr.addColorStop(0.5, '#FFF0C2');
+    gr.addColorStop(1, '#45E1D0');
+    g.fillStyle = gr;
+    g.shadowColor = 'rgba(246,200,96,0.35)';
+    g.shadowBlur = 18;
+  } else {
+    g.fillStyle = color;
+  }
+  g.fillText(text, width / 2, height / 2);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false, fog: false, opacity: 0 });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width / height, 1), mat);
+  scene.add(mesh);
+  return mesh;
+}
+const title = textPlane('ToshkentGPT', { size: 190, weight: 900, height: 280, gradient: true });
+const sub = textPlane('Code rejimi — kompyuteringiz kuchi bilan', { size: 76, weight: 600, height: 150, color: 'rgba(233,240,248,0.92)', width: 2000 });
+const titleW = portrait ? 4.1 : 4.8;
+title.scale.setScalar(titleW / (1800 / 280));
+sub.scale.setScalar((portrait ? 4.0 : 4.6) / (2000 / 150));
+
+// --- Post-processing ---
+const composer = new EffectComposer(renderer);
+composer.setPixelRatio(1);
+composer.setSize(W, H);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(W, H), 0.5, 0.5, 0.86);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+// --- Animatsiya (hammasi t dan hisoblanadi) ---
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+const easeOutExpo = (x) => (x >= 1 ? 1 : 1 - Math.pow(2, -10 * x));
+const easeInOutCubic = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const easeOutBack = (x) => 1 + 2.4 * Math.pow(x - 1, 3) + 1.4 * Math.pow(x - 1, 2);
+const seg = (t, a, b) => clamp01((t - a) / (b - a));
+
+const objY = portrait ? 0.75 : 0.45;
+const titleY = portrait ? -2.05 : -1.75;
+const start = performance.now();
+
+function frame() {
+  const t = Math.min((performance.now() - start) / 1000, DUR);
+  const p = t / DUR;
+
+  // kamera: yaqinlashish + yengil aylanish, oxirida to'xtaydi
+  const dolly = easeOutExpo(seg(t, 0, 2.2));
+  const orbit = (easeInOutCubic(p) - 0.5) * 0.5;
+  const dist = 15 - 5.6 * dolly;
+  camera.position.set(Math.sin(orbit) * dist, 0.6 + 0.4 * (1 - dolly), Math.cos(orbit) * dist);
+  camera.lookAt(0, objY * 0.55, 0);
+
+  // obyektlar
+  const pop = easeOutBack(seg(t, 0.15, 1.5));
+  group.position.y = objY + Math.sin(t * 1.3) * 0.06 * (1 - seg(t, DUR - 1.2, DUR));
+  group.scale.setScalar(0.001 + 0.999 * pop);
+  const spin = easeInOutCubic(p) * Math.PI * 2.5;
+  ring.rotation.set(Math.PI / 2 + Math.sin(spin) * 0.35, 0, spin * 0.5);
+  knot.rotation.set(spin * 0.8, spin * 1.2, 0);
+  halo.rotation.set(Math.PI / 2.2, spin * -0.6, 0);
+  halo.material.opacity = 0.25 + 0.65 * seg(t, 0.8, 2.0);
+  glass.scale.setScalar(0.8 + 0.2 * Math.sin(t * 2.2));
+
+  // nur o'tishi (oltinda yaltiraydi)
+  const sw = seg(t, 1.2, 3.4);
+  sweep.position.set(-5 + 10 * easeInOutCubic(sw), objY + 1.2, 2.5);
+  sweep.intensity = 60 * Math.sin(Math.PI * sw);
+  rim.position.set(Math.cos(t * 0.9) * 3, objY + 1, Math.sin(t * 0.9) * 3 - 1);
+
+  // zarrachalar
+  pMat.opacity = 0.85 * seg(t, 0.3, 1.6);
+  points.rotation.y = -easeInOutCubic(p) * 1.6 - t * 0.05;
+
+  // matn
+  const ta = easeOutExpo(seg(t, 1.6, 2.8));
+  title.material.opacity = ta;
+  title.position.set(0, titleY - 0.35 * (1 - ta), 1.2);
+  const sa = easeOutExpo(seg(t, 2.5, 3.6));
+  sub.material.opacity = sa;
+  sub.position.set(0, titleY - (portrait ? 0.78 : 0.7) - 0.25 * (1 - sa), 1.2);
+  title.quaternion.copy(camera.quaternion);
+  sub.quaternion.copy(camera.quaternion);
+
+  bg.material.uniforms.uT.value = t;
+  bloom.strength = 0.42 + 0.22 * Math.sin(Math.PI * sw);
+  composer.render();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

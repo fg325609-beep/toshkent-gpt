@@ -14,6 +14,10 @@ import { RevealBox } from '@/components/fx/reveal';
  
 const FAQ = [
   {
+    q: 'Chat va Code — farqi nima?',
+    a: 'Chat — savol-javob, matn yozish, tarjima, rasm chizish va fayl tahlili; javobni server tayyorlaydi. Code — ogʻir ishlar uchun: AI kod yozadi, uni sizning kompyuteringiz (videokarta va protsessor) brauzer ichida ishga tushiradi. Shunday qilib 3D animatsiyali video (MP4, Reels/YouTube uchun), mini-oʻyin yoki sayt yaratasiz. Tepadagi «Chat | Code» tugmasi bilan almashtiriladi. Code — Pro, Max va Pro Max tariflarida.',
+  },
+  {
     q: 'Kunlik xabar limiti nima va u qachon yangilanadi?',
     a: 'Har bir tarifda kunlik xabar soni cheklangan (Lite — 15, Pro — 60 va h.k.). Limit har kuni belgilangan vaqtda avtomatik yangilanadi. Joriy holatingizni pastdagi progress-chiziqda ko\'rasiz.',
   },

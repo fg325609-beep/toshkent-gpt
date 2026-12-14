@@ -5,9 +5,20 @@
 // oynasida foydalanuvchiga ko'rsatiladi (page.jsx'da localStorage bilan
 // solishtirib, versiya oshgan bo'lsa avtomatik chiqadi).
 // ============================================================
-export const APP_VERSION = '2.8.0';
+export const APP_VERSION = '2.9.0';
  
 export const CHANGELOG = [
+  {
+    version: '2.9.0',
+    items: [
+      '🧑‍💻 Yangi rejim — Code: tepadagi «Chat | Code» tugmasi bilan almashtiriladi',
+      '🎬 3D animatsiyali video: gʻoyani yozasiz — AI kodini yozadi, kompyuteringiz MP4 qilib beradi',
+      '⚡ Ogʻir ish serverda emas, sizning videokartangizda — sifatli va tez (Reels, YouTube formatlari)',
+      '🕹 Interaktiv rejim: mini-oʻyin, 3D sahna yoki sayt — brauzerning oʻzida ishlaydi',
+      '🎵 Videoga oʻz musiqangizni qoʻshish, xato boʻlsa — «AI tuzatsin» bir tugma bilan',
+      '🔓 Code — Pro, Max va Pro Max tariflarida (qolganlarga jonli namuna koʻrsatiladi)',
+    ],
+  },
   {
     version: '2.8.0',
     items: [

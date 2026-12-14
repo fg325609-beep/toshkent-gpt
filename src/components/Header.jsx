@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { Menu, PanelLeftOpen, Plus, User } from 'lucide-react';
 import BrandMark, { BrandWordmark } from './BrandMark';
+import ModeSwitch from './ModeSwitch';
  
 // ============================================================
 // Yuqoridagi tor panel.
@@ -13,7 +14,9 @@ import BrandMark, { BrandWordmark } from './BrandMark';
 // soddalashtirildi: hamburger (faqat telefonda), logo, "Yangi suhbat" va
 // profil rasmi.
 // ============================================================
-export default function Header({ user, railOpen = true, onOpenHistory, onNewChat, thinking = false }) {
+// v2.9.0: o'rtada "Chat | Code" almashtirgichi. Telefonda joy tor — u yerda
+// logotip yozuvi yashiriladi, almashtirgich markazda turadi.
+export default function Header({ user, railOpen = true, onOpenHistory, onNewChat, thinking = false, codeLocked = false }) {
   return (
     <header className="relative z-20 flex items-center justify-between border-b border-[var(--tg-border)] bg-[var(--tg-bg)]/80 px-4 py-3 backdrop-blur sm:px-6">
       <div className="flex items-center gap-2.5">
@@ -35,15 +38,19 @@ export default function Header({ user, railOpen = true, onOpenHistory, onNewChat
           <BrandMark size={40} variant="orbit" thinking={thinking} />
         </div>
 
-        <div className="min-w-0">
+        <div className="hidden min-w-0 sm:block">
           <h1 className="truncate leading-tight">
             <BrandWordmark size={16} />
           </h1>
           <p className="flex items-center gap-1.5 text-[11px] text-[var(--tg-text-3)]">
             <span className={`h-1.5 w-1.5 rounded-full ${thinking ? 'bg-[var(--tg-gold)] shadow-[0_0_0_3px_rgba(228,169,59,0.25)]' : 'bg-[var(--tg-teal)] shadow-[0_0_0_3px_rgba(47,158,150,0.2)]'}`} />
-            <span className="hidden sm:inline">{thinking ? 'oʻylayapti…' : 'koʻcha tilida gaplashadi'}</span>
+            <span className="hidden lg:inline">{thinking ? 'oʻylayapti…' : 'koʻcha tilida gaplashadi'}</span>
           </p>
         </div>
+      </div>
+
+      <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+        <ModeSwitch mode="chat" codeLocked={codeLocked} />
       </div>
 
       <div className="flex items-center gap-1.5">

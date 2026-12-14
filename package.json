@@ -1,6 +1,6 @@
 {
   "name": "toshkent-gpt",
-  "version": "2.8.0",
+  "version": "2.9.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -17,6 +17,7 @@
     "highlight.js": "^11.12.0",
     "lucide-react": "^1.30.0",
     "mammoth": "^1.12.2",
+    "mediabunny": "1.66.5",
     "next": "16.3.0",
     "next-auth": "5.0.0-beta.32",
     "pptxgenjs": "^4.0.1",

@@ -1123,3 +1123,138 @@ body {
   .tg-orbit-comet { stroke-dasharray: none !important; opacity: 0.25; }
   .tg-spark { opacity: 0.6; }
 }
+
+/* ============================================================
+   v2.9.0 — CHAT | CODE almashtirgichi
+   Chat — oltin, Code — zangori (neon). Pill tanlangan tomonda turadi.
+   ============================================================ */
+.tg-mode {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 3px;
+  border-radius: 9999px;
+  border: 1px solid var(--tg-border);
+  background: var(--tg-surface);
+  background: color-mix(in srgb, var(--tg-surface) 80%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  isolation: isolate;
+}
+.tg-mode-pill {
+  position: absolute;
+  z-index: 0;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc(50% - 3px);
+  border-radius: 9999px;
+  background: linear-gradient(120deg, #f6c860, #e4a93b);
+  box-shadow: 0 6px 18px -8px rgba(246, 200, 96, 0.75);
+}
+.tg-mode[data-mode='code'] .tg-mode-pill {
+  transform: translateX(100%);
+  background: linear-gradient(120deg, #5ff0df, #2f9e96);
+  box-shadow: 0 6px 20px -8px rgba(69, 225, 208, 0.8);
+}
+@keyframes tg-mode-to-chat { from { transform: translateX(100%); } }
+@keyframes tg-mode-to-code { from { transform: translateX(0); } }
+.tg-mode-anim .tg-mode-pill { animation: tg-mode-to-chat 0.55s var(--tg-ease-spring); }
+.tg-mode-anim[data-mode='code'] .tg-mode-pill { animation-name: tg-mode-to-code; }
+.tg-mode-btn {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 9999px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--tg-text-2);
+  transition: color 0.25s ease;
+}
+.tg-mode-btn[aria-current='page'] { color: #0d0f14; }
+.tg-mode-btn:not([aria-current='page']):hover { color: var(--tg-text-1); }
+.tg-mode-btn:focus-visible { outline: 2px solid var(--tg-neon); outline-offset: 2px; }
+@media (max-width: 380px) { .tg-mode-btn { padding: 0 10px; gap: 5px; } }
+@media (prefers-reduced-motion: reduce) { .tg-mode-anim .tg-mode-pill { animation: none; } }
+
+/* ============================================================
+   v2.9.0 — CODE STUDIYASI
+   ============================================================ */
+.tg-aurora-code::after { opacity: 0.55; }
+.tg-stage {
+  border-radius: 22px;
+  border: 1px solid var(--tg-border);
+  background:
+    radial-gradient(120% 80% at 50% 0%, rgba(69, 225, 208, 0.09), transparent 60%),
+    radial-gradient(100% 70% at 50% 100%, rgba(246, 200, 96, 0.07), transparent 60%),
+    #07090e;
+  overflow: hidden;
+  box-shadow: 0 30px 70px -40px rgba(0, 0, 0, 0.8);
+}
+.tg-stage[data-aspect='9:16'] { height: min(64dvh, 680px); }
+.tg-stage[data-aspect='16:9'] { aspect-ratio: 16 / 10.4; }
+.tg-stage[data-aspect='1:1'] { aspect-ratio: 1 / 1; max-height: 70dvh; }
+.tg-stage[data-aspect='app'] { height: 72dvh; }
+@media (min-width: 1024px) {
+  .tg-stage[data-aspect] { height: calc(100dvh - 196px); min-height: 480px; max-height: none; aspect-ratio: auto; }
+}
+.tg-stage-frame {
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 26px 70px -26px rgba(69, 225, 208, 0.38), 0 10px 40px -20px rgba(246, 200, 96, 0.3);
+  transition: opacity 0.3s ease;
+}
+.tg-stage-bar { background: rgba(255, 255, 255, 0.08); }
+.tg-stage-bar > span { background: linear-gradient(90deg, #f6c860, #45e1d0); transform: scaleX(0); }
+.tg-stage-box:fullscreen, .tg-stage-app:fullscreen { background: #000; }
+.tg-render-bar { background: linear-gradient(90deg, #f6c860, #45e1d0, #f6c860); background-size: 200% 100%; animation: tg-render-flow 1.6s linear infinite; transition: width 0.25s ease; }
+@keyframes tg-render-flow { to { background-position: -200% 0; } }
+
+.tg-seg-btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 9px;
+  font-size: 12.5px; font-weight: 700; color: var(--tg-text-3); transition: background 0.2s, color 0.2s;
+}
+.tg-seg-btn[aria-selected='true'] { background: var(--tg-hover); color: var(--tg-text-1); box-shadow: 0 0 0 1px var(--tg-border) inset; }
+.tg-seg-btn:hover { color: var(--tg-text-1); }
+
+.tg-kind-btn {
+  display: flex; align-items: center; gap: 10px; padding: 11px 12px; border-radius: 16px; text-align: left;
+  border: 1px solid var(--tg-border); background: var(--tg-surface); color: var(--tg-text-2);
+  transition: border-color 0.2s, box-shadow 0.25s, transform 0.2s;
+}
+.tg-kind-btn:hover { transform: translateY(-1px); border-color: var(--tg-border-strong); }
+.tg-kind-btn[aria-checked='true'] { color: var(--tg-text-1); border-color: rgba(69, 225, 208, 0.55); box-shadow: 0 0 0 1px rgba(69, 225, 208, 0.35) inset, 0 10px 30px -18px rgba(69, 225, 208, 0.7); }
+.tg-kind-btn[aria-checked='true'] svg { color: var(--tg-neon); }
+
+.tg-idea {
+  max-width: 100%; text-align: left; border-radius: 12px; padding: 6px 10px; font-size: 12px; line-height: 1.35;
+  border: 1px dashed var(--tg-border-strong); color: var(--tg-text-2); background: transparent; transition: border-color 0.2s, color 0.2s, background 0.2s;
+}
+.tg-idea:hover { border-style: solid; border-color: rgba(69, 225, 208, 0.5); color: var(--tg-text-1); background: rgba(69, 225, 208, 0.06); }
+
+.tg-mode-card { border: 1px solid var(--tg-border); background: var(--tg-surface); }
+.tg-mode-card-chat { box-shadow: inset 3px 0 0 rgba(246, 200, 96, 0.75); }
+.tg-mode-card-code { box-shadow: inset 3px 0 0 rgba(69, 225, 208, 0.8); }
+.tg-mode-ico { display: inline-flex; height: 24px; width: 24px; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 8px; color: #0d0f14; }
+.tg-mode-ico-chat { background: linear-gradient(135deg, #f6c860, #e4a93b); }
+.tg-mode-ico-code { background: linear-gradient(135deg, #5ff0df, #2f9e96); }
+.tg-step-num {
+  display: inline-flex; height: 22px; width: 22px; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 9999px;
+  font-size: 11.5px; font-weight: 800; color: #0d0f14; background: linear-gradient(135deg, #f6c860, #45e1d0);
+}
+.tg-code-caret { display: inline-block; width: 7px; height: 1.1em; margin-left: 1px; vertical-align: -2px; background: var(--tg-neon); animation: tg-code-blink 1s steps(1) infinite; }
+@keyframes tg-code-blink { 50% { opacity: 0; } }
+
+/* Bosh ekrandagi "Yangi: Code" havolasi */
+.tg-code-hint {
+  display: inline-flex; align-items: center; gap: 10px; max-width: 100%; border-radius: 9999px; padding: 6px 14px 6px 6px;
+  border: 1px solid rgba(69, 225, 208, 0.35); background: linear-gradient(90deg, rgba(69, 225, 208, 0.1), rgba(246, 200, 96, 0.06));
+  font-size: 12.5px; color: var(--tg-text-2); transition: border-color 0.2s, transform 0.2s, box-shadow 0.25s;
+}
+.tg-code-hint:hover { border-color: rgba(69, 225, 208, 0.7); transform: translateY(-1px); box-shadow: 0 10px 30px -16px rgba(69, 225, 208, 0.7); }
+@media (prefers-reduced-motion: reduce) { .tg-render-bar, .tg-code-caret { animation: none; } }

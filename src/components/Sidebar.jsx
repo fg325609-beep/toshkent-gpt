@@ -23,6 +23,7 @@ import {
   Sparkles,
   AudioLines,
   Gift,
+  CodeXml,
 } from 'lucide-react';
 import { formatTime } from '@/lib/format';
 import { APP_VERSION } from '@/lib/version';
@@ -43,6 +44,7 @@ import BrandMark, { BrandWordmark } from './BrandMark';
 // v2.8.0: "Taklif va shikoyat" ilgari /taklif (do'stlarni taklif qilish) sahifasini
 // ochardi — endi to'g'ri: shikoyat → /shikoyat, do'stlarni taklif qilish → /taklif.
 const NAV_LINKS = [
+  { href: '/code', icon: CodeXml, label: 'Code — 3D video, oʻyin', tone: 'text-[var(--tg-neon)]' },
   { href: '/klip', icon: Sparkles, label: 'Podkast → klip', tone: 'text-[var(--tg-neon)]' },
   { href: '/ovoz', icon: AudioLines, label: 'Ovoz studiyasi', tone: 'text-[#A78BFA]' },
   { href: '/tariflar', icon: CreditCard, label: 'Tariflar' },

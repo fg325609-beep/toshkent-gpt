@@ -762,7 +762,7 @@ function ErrorsSection() {
 const DEFAULT_APP_SETTINGS = {
   announcement: { text: '', level: 'info', link: '', until: null, enabled: false },
   maintenance: { enabled: false, message: '' },
-  features: { autoTools: true, followups: true, thinkingSummaries: true, clips: true, videoAi: true, imageGen: true, cloudSync: true, shareLinks: true, voiceClone: true },
+  features: { autoTools: true, followups: true, thinkingSummaries: true, clips: true, videoAi: true, imageGen: true, cloudSync: true, shareLinks: true, voiceClone: true, code: true },
   limits: { maxUploadMb: 5120 },
   voice: { packPrice: 50000, packCredits: 10, female: 'Kore', male: 'Charon' },
   stars: { enabled: true, rate: 200 },
@@ -805,6 +805,7 @@ const FEATURE_OPTIONS = [
   { id: 'cloudSync', label: 'Bulutda saqlash', hint: 'Suhbatlar tarixi telefon va kompyuterda bir xil (Redis)' },
   { id: 'shareLinks', label: 'Suhbatni ulashish', hint: 'Foydalanuvchi suhbatni ommaviy havola bilan ulasha oladi' },
   { id: 'voiceClone', label: 'Ovoz klonlash (pullik)', hint: 'Foydalanuvchi oʻz ovozini klonlaydi — paket karta + chek orqali sotiladi' },
+  { id: 'code', label: 'Code rejimi', hint: 'AI kod yozadi, foydalanuvchining oʻz kompyuteri 3D video/ilovani ishga tushiradi (Pro, Max, Pro Max)' },
 ];
 
 /** Admin: ovoz klonlash holati (necha ovoz band, to'xtaganmi) — "Ovoz" bloki ichida. */
