@@ -2,6 +2,7 @@ import webpush from 'web-push';
 import { auth } from '@/auth';
 import { isAdminEmail } from '../../_lib/admin';
 import { getAllSubscribedEmails, getUserSubscriptions, removeSubscription, saveNotificationHistory } from '../../_lib/push';
+import { VAPID_SUBJECT } from '@/lib/site';
  
 // Admin panelidan "hammaga e'lon yuborish" — masalan yangi funksiya chiqqanda
 // yoki muhim xabar bo'lganda. Avtomatik (vaqt bo'yicha, masalan "sinov
@@ -28,7 +29,7 @@ export async function POST(req) {
     return Response.json({ error: 'Xabar matni kiritilmadi.' }, { status: 400 });
   }
  
-  webpush.setVapidDetails('mailto:admin@toshkent-gpt.vercel.app', vapidPublic, vapidPrivate);
+  webpush.setVapidDetails(VAPID_SUBJECT, vapidPublic, vapidPrivate);
  
   const emails = await getAllSubscribedEmails();
   let sent = 0;

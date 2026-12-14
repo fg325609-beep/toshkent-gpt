@@ -100,7 +100,7 @@ export default function MutaxassislikPage() {
   return (
     <PageShell title="Mutaxassislik" subtitle="AI'ni sohangizga moslang" back="/sozlamalar" width="sm">
       <PageHero
-        icon={GraduationCap}
+        icon={GraduationCap} icon3d="mutaxassislik"
         tone="teal"
         title="Sohangiz boʻyicha ekspert"
         text="Qaysi sohada ishlashingizni ayting va xohlasangiz hujjat (PDF, Word, Excel) yuklang — men undan oʻrganib, aynan sizning sohangiz boʻyicha maxsus yordamchiga aylanaman."

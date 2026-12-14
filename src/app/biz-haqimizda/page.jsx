@@ -45,14 +45,14 @@ export default function BizHaqimizdaPage() {
   return (
     <PageShell title="Biz haqimizda" subtitle="ToshkentGPT jamoasi" back="/sozlamalar">
       <PageHero
-        icon={Users}
+        icon={Users} icon3d="biz"
         title="AI — har bir oʻzbek uchun"
         text="ToshkentGPT oʻzbek tilida, xususan koʻcha (jonli, kundalik) uslubda gaplasha oladigan sunʼiy intellekt yordamchisi sifatida yaratildi. Maqsadimiz — AI texnologiyasini yaqinroq, tushunarliroq va samimiyroq qilish."
       />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        {JIHATLAR.map(({ icon, tone, title, text }) => (
-          <Card key={title} interactive className="p-5">
+        {JIHATLAR.map(({ icon, tone, title, text }, i) => (
+          <Card key={title} interactive className="p-5" reveal="zoom-in" revealDelay={i * 110}>
             <IconChip icon={icon} tone={tone} size={40} />
             <p className="mt-3 text-[15px] font-semibold">{title}</p>
             <p className="mt-1 text-[13px] leading-relaxed text-[var(--tg-text-3)]">{text}</p>

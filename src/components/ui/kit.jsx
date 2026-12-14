@@ -11,10 +11,15 @@
 // tugmalar va bloklarning ketma-ket paydo bo'lishi.
 // Uslublar: src/app/globals.css → "YANGI SAHIFA DIZAYN TIZIMI".
 // ============================================================
+import { Children } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ChevronRight, Loader2, ExternalLink } from 'lucide-react';
 import BrandMark from '@/components/BrandMark';
+import TypeText from '@/components/fx/TypeText';
+import Constellation from '@/components/fx/Constellation';
+import { RevealBox, useReveal } from '@/components/fx/reveal';
+import { Icon3D } from '@/components/fx/effects';
 
 const MAX_W = {
   sm: 'max-w-xl',
@@ -48,13 +53,14 @@ export function BackButton({ href = '/' }) {
  * title — sarlavha; subtitle — kichik izoh; back — "orqaga" manzili;
  * actions — o'ng tomondagi tugmalar; width — sm|md|lg|xl; hero — sarlavha osti bloki.
  */
-export function PageShell({ title, subtitle, back = '/', actions, width = 'md', hero, children }) {
+export function PageShell({ title, subtitle, back = '/', actions, width = 'md', hero, stars = false, children }) {
   const maxW = MAX_W[width] || MAX_W.md;
   return (
     <div className="relative min-h-dvh overflow-x-clip bg-[var(--tg-bg)] text-[var(--tg-text-1)]">
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
         <div className="tg-aurora" />
-        <div className="tg-page-dots" />
+        {stars ? <Constellation density={0.8} /> : <div className="tg-page-dots" />}
+        <div className="tg-vignette" />
       </div>
 
       <header className="tg-glass sticky top-0 z-30 border-b border-[var(--tg-border)]">
@@ -72,29 +78,58 @@ export function PageShell({ title, subtitle, back = '/', actions, width = 'md', 
       </header>
 
       <main className={`relative z-10 mx-auto px-4 pb-20 pt-6 sm:px-6 sm:pt-8 ${maxW}`}>
-        <div className="tg-stagger space-y-6">
+        <div className="space-y-6">
+          {/* Hero o'zining kirish animatsiyasi bilan darhol chiziladi (3D ikonka, yozuv). */}
           {hero}
-          {children}
+          {/* v2.8.0: qolgan har bir blok ekranga kirganda ochiladi (AOS uslubida) —
+              telefonda pastdagi bloklar ham aylantirilganda chiroyli paydo bo'ladi. */}
+          {Children.toArray(children)
+            .filter(Boolean)
+            .map((child, i) => (
+              <RevealBox key={child?.key ?? i} reveal="fade-up" delay={hero ? 140 + Math.min(i, 4) * 80 : Math.min(i, 5) * 80}>
+                {child}
+              </RevealBox>
+            ))}
         </div>
       </main>
     </div>
   );
 }
 
-/** Sahifa boshidagi katta ikonka + sarlavha + izoh. */
-export function PageHero({ icon: Icon, tone = 'gold', title, text, children, center = false }) {
+/**
+ * Sahifa boshidagi katta ikonka + sarlavha + izoh.
+ * v2.8.0: icon3d="nom" — 3D ikonka (public/3d/nom.webp) kattalashib chiqadi va
+ * suzib turadi; sarlavha harfma-harf yoziladi (typed=false bo'lsa — oddiy).
+ */
+const TONE_GLOW = { gold: 'gold', teal: 'teal', violet: 'violet', sky: 'teal', lime: 'teal', rose: 'violet', orange: 'gold', red: 'gold', slate: 'teal' };
+
+export function PageHero({ icon: Icon, icon3d, tone = 'gold', title, text, children, center = false, typed = true }) {
   return (
     <section className={`flex flex-col gap-4 pt-1 ${center ? 'items-center text-center' : 'sm:flex-row sm:items-center'}`}>
-      {Icon && (
-        <span className={`tg-hero-icon tg-chip tg-chip-${tone} h-14 w-14 rounded-2xl`}>
-          <Icon size={26} />
+      {icon3d ? (
+        <span className="tg-zoom flex-shrink-0" style={{ '--d': '60ms' }}>
+          <Icon3D name={icon3d} size={76} float glow={TONE_GLOW[tone] || 'gold'} priority />
         </span>
+      ) : (
+        Icon && (
+          <span className={`tg-hero-icon tg-chip tg-chip-${tone} h-14 w-14 rounded-2xl`}>
+            <Icon size={26} />
+          </span>
+        )
       )}
       <div className="min-w-0 flex-1">
-        <h2 className="text-[22px] font-bold leading-tight tracking-tight sm:text-[26px]">
-          <span className="tg-gradient-text">{title}</span>
+        <h2 className="text-[23px] font-extrabold leading-tight tracking-tight sm:text-[28px]" style={{ fontFamily: 'var(--font-display)' }}>
+          {typed && typeof title === 'string' ? (
+            <TypeText segments={[{ text: title, className: 'tg-gradient-text' }]} delay={140} speed={Math.max(18, Math.min(38, Math.round(900 / Math.max(1, title.length))))} />
+          ) : (
+            <span className="tg-gradient-text">{title}</span>
+          )}
         </h2>
-        {text && <p className="mt-1.5 max-w-xl text-[14px] leading-relaxed text-[var(--tg-text-3)]">{text}</p>}
+        {text && (
+          <p className="tg-in mt-1.5 max-w-xl text-[14px] leading-relaxed text-[var(--tg-text-3)]" style={{ '--d': '320ms' }}>
+            {text}
+          </p>
+        )}
         {children}
       </div>
     </section>
@@ -189,10 +224,19 @@ export function Segmented({ options, value, onChange, ariaLabel }) {
   );
 }
 
-export function Card({ children, className = '', interactive = false, accent = false, as: Tag = 'div', ...rest }) {
+/**
+ * reveal="fade-up | zoom-in | rise | flip-up …" — ekranga kirganda paydo bo'ladi
+ * (revealDelay — ms). Server sahifalaridan ham shunchaki prop sifatida beriladi.
+ */
+export function Card({ children, className = '', interactive = false, accent = false, as: Tag = 'div', reveal, revealDelay = 0, style, ...rest }) {
+  const [ref, shown] = useReveal(Boolean(reveal));
   return (
     <Tag
+      ref={reveal ? ref : undefined}
+      data-reveal={reveal || undefined}
+      data-shown={reveal && shown ? '' : undefined}
       className={`tg-panel ${interactive ? 'tg-panel-interactive' : ''} ${accent ? 'tg-panel-accent' : ''} ${className}`}
+      style={reveal ? { ...style, '--rd': `${revealDelay}ms` } : style}
       {...rest}
     >
       {children}
@@ -250,10 +294,14 @@ export function Callout({ icon: Icon, tone = 'teal', title, children }) {
   );
 }
 
-export function EmptyState({ icon: Icon, title, text, action }) {
+export function EmptyState({ icon: Icon, icon3d, title, text, action }) {
   return (
     <div className="tg-panel flex flex-col items-center px-6 py-12 text-center">
-      {Icon && (
+      {icon3d ? (
+        <span className="tg-zoom mb-3">
+          <Icon3D name={icon3d} size={72} float priority />
+        </span>
+      ) : Icon && (
         <span className="tg-hero-icon tg-chip tg-chip-gold mb-4 h-14 w-14 rounded-2xl">
           <Icon size={24} />
         </span>

@@ -1,7 +1,9 @@
 import { auth } from '@/auth';
 import { getOrCreateReferralCode, getReferralCount } from '../_lib/referral';
- 
-const SITE_URL = 'https://toshkent-gpt.vercel.app';
+import { PUBLIC_SITE_URL } from '@/lib/site';
+
+// v2.8.0: havola rasmiy domen bilan (ilgari toshkent-gpt.vercel.app edi).
+const SITE_URL = PUBLIC_SITE_URL;
  
 export async function GET() {
   const session = await auth();

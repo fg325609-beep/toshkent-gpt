@@ -45,6 +45,7 @@ import {
   handlePaySupport,
 } from '../../_lib/stars';
 import { sendTelegramText } from '../../_lib/telegram';
+import { PUBLIC_SITE_URL } from '@/lib/site';
 import { isTtsRequest, extractTtsText, detectVoiceHint } from '@/lib/tts-intent';
 import { isUserBlocked, containsProfanity, recordViolation } from '../../_lib/moderation';
 import { recordEvent } from '../../_lib/stats';
@@ -75,7 +76,7 @@ import { withRetry, friendlyAiError, autoToolsForPlan, STEP_STATUS_TEXT, NO_SDK_
 export const maxDuration = 60;
 
 const API_KEY = process.env.GEMINI_API_KEY;
-const SITE_URL = 'https://toshkent-gpt.vercel.app';
+const SITE_URL = PUBLIC_SITE_URL; // v2.8.0: rasmiy domen (ilgari vercel.app)
 
 const linkTokenKey = (token) => `tg:tglink-token:${token}`;
 const linkedEmailKey = (tgUserId) => `tg:telegram-link:${tgUserId}`;

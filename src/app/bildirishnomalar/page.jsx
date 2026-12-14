@@ -55,12 +55,12 @@ export default function BildirishnomalarPage() {
 
   return (
     <PageShell title="Bildirishnomalar" subtitle="Eʼlonlar va yangiliklar tarixi" back="/sozlamalar">
-      <PageHero icon={BellRing} tone="orange" title="Bildirishnomalar" text="ToshkentGPT jamoasidan kelgan barcha eʼlonlar shu yerda saqlanadi." />
+      <PageHero icon={BellRing} icon3d="bildirishnoma" tone="orange" title="Bildirishnomalar" text="ToshkentGPT jamoasidan kelgan barcha eʼlonlar shu yerda saqlanadi." />
 
       {loading && <InlineLoader />}
 
       {!loading && notifications.length === 0 && (
-        <EmptyState icon={Bell} title="Hozircha bildirishnoma yoʻq" text="Yangi imkoniyatlar va muhim eʼlonlar chiqqanda shu yerda koʻrasiz." />
+        <EmptyState icon={Bell} icon3d="bildirishnoma" title="Hozircha bildirishnoma yoʻq" text="Yangi imkoniyatlar va muhim eʼlonlar chiqqanda shu yerda koʻrasiz." />
       )}
 
       {!loading && notifications.length > 0 && (
@@ -68,7 +68,7 @@ export default function BildirishnomalarPage() {
           {notifications.map((n, i) => {
             const isNew = new Date(n.createdAt).getTime() > lastSeenTime;
             return (
-              <Card key={`${n.createdAt}-${i}`} interactive className="flex gap-3.5 p-4">
+              <Card key={`${n.createdAt}-${i}`} interactive className="flex gap-3.5 p-4" reveal="rise" revealDelay={Math.min(i, 6) * 60}>
                 <span className={`tg-chip ${i === 0 ? 'tg-chip-gold' : 'tg-chip-slate'} h-10 w-10 rounded-xl`}>
                   <Bell size={18} />
                 </span>

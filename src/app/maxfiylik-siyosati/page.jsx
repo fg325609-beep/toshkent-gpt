@@ -27,7 +27,7 @@ export default function MaxfiylikSiyosatiPage() {
   return (
     <PageShell title="Maxfiylik siyosati" subtitle="Oxirgi yangilanish: 2026-yil dekabr" back="/sozlamalar">
       <PageHero
-        icon={ShieldCheck}
+        icon={ShieldCheck} icon3d="himoya"
         tone="lime"
         title="Maxfiyligingiz — birinchi oʻrinda"
         text="Qanday maʼlumot yigʻilishi, qanday ishlatilishi va ular ustidan qanday nazorat qilishingiz mumkinligi haqida."

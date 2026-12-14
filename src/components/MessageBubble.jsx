@@ -133,7 +133,7 @@ function MessageBubble({
 
   if (isUser) {
     return (
-      <div className="tg-msg-in group flex flex-col items-end gap-1 pl-10 sm:pl-16">
+      <div data-mid={msg.id} className="tg-msg-in group flex flex-col items-end gap-1 pl-10 sm:pl-16">
         <UserAttachments attachments={msg.attachments} />
         {msg.image?.dataUrl && !msg.attachments?.length && (
           <img src={msg.image.dataUrl} alt={msg.image.name || 'rasm'} className="mb-1.5 max-h-56 max-w-[260px] rounded-xl border border-[var(--tg-border)] object-cover" />
@@ -165,7 +165,7 @@ function MessageBubble({
   }
 
   return (
-    <div className="tg-msg-in group flex items-start gap-3">
+    <div data-mid={msg.id} className="tg-msg-in group flex items-start gap-3">
       <div className="mt-0.5 flex-shrink-0">
         <BrandMark size={34} variant={streaming ? 'orbit' : 'ring'} thinking={streaming} />
       </div>

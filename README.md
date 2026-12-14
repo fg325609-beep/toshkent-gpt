@@ -117,6 +117,13 @@ Payme (`/api/billing/payme`, Merchant API JSON-RPC) va Click (`/api/billing/clic
 - **Karta + chek** (`_lib/payments.js`): foydalanuvchi chek rasmini yuklaydi → admin Telegram chatiga (`TELEGRAM_CHAT_ID`) ✅ / ❌ tugmalari bilan keladi → bosilsa tarif yoki kreditlar darhol yoqiladi. `/admin` → Toʻlov soʻrovlari'da ham chekni koʻrib tasdiqlash/rad etish mumkin. Yangi env shart emas.
 - **Telegram Stars** (`_lib/stars.js`): botda `/tolov` (yoki `/holat`, limit tugaganda, ovoz paketi tugaganda) → ⭐ tugma → `sendInvoice` (XTR) → `pre_checkout_query` tekshiruvi → `successful_payment` → tarif yoki ovoz kreditlari darhol yoqiladi (bir toʻlov ikki marta hisoblanmaydi). Saytda «⭐ Telegram Stars» → `t.me/<bot>?start=pay_<token>` → bot shu hisob uchun invoice yuboradi, sahifa natijani oʻzi kutadi. Narx oʻzgarmaydi: ⭐ soni = soʻmdagi narx / kurs (standart 1 ⭐ = 200 soʻm, admin panelda). `/paysupport` — toʻlov murojaati adminga; `/admin` → buyurtmalar → «Qaytarish» (`refundStarPayment`, tarif oyi/kreditlar olib qoʻyiladi). Webhook `allowed_updates`'ida `pre_checkout_query` boʻlishi kerak (standart `setWebhook` — hammasi yoqilgan). Yangi env shart emas (`TELEGRAM_BOT_USERNAME` boʻlmasa `getMe` ishlatiladi).
 
+### Dizayn va animatsiyalar (v2.8.0)
+- **Harakat tizimi** (`globals.css` → «v2.8.0 — HARAKAT VA NUR TIZIMI», `src/components/fx/`): `TypeText` (harfma-harf yoziladigan sarlavha, gradient bilan ham), `Constellation` (yulduzlar turkumi foni, canvas), `Waveform` (nurli ovoz toʻlqini), `OrbitStreak` (obyekt atrofida aylanuvchi kometa), `NeonFrame` (yuguruvchi neon punktir), `Sparkles`, `Icon3D`, `useTilt`, `CountUp`. Hammasi `prefers-reduced-motion`ni hurmat qiladi; canvas animatsiyalar ekrandan chiqsa/tab yashirinsa toʻxtaydi.
+- **Scroll animatsiyalari (AOS uslubida, kutubxonasiz)**: `src/components/fx/reveal.jsx` → `useReveal`, `RevealBox`; `Card`'ga `reveal="fade-up|rise|zoom-in|flip-up…"` prop. Holat React ichida (bitta umumiy IntersectionObserver), JS ishlamasa `layout.jsx`'dagi zaxira 4 s da kontentni ochadi.
+- **Chat (telefon)**: yangi savol ekran tepasiga chiqadi, javob ostida yoziladi — ekran sakramaydi (`ChatMessages.jsx`). Kompyuterda avvalgidek pastga yopishadi.
+- **3D ikonkalar**: `public/3d/*.webp` — Microsoft Fluent Emoji 3D (MIT, `public/3d/LICENSE-fluent-emoji.txt`); `sovga.webp` oltin-oq rangga boʻyalgan.
+- **Referal havola**: `src/lib/site.js` → `PUBLIC_SITE_URL` (standart `https://toshkentgpt.uz`, xohlasangiz `NEXT_PUBLIC_SITE_URL`). toshkentgpt.uz → www.toshkentgpt.uz ga `?ref=` bilan yoʻnaltiriladi, Google kirish shu domenda ishlaydi.
+
 ---
 
 ## Loyiha tuzilishi

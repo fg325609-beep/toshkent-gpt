@@ -73,7 +73,7 @@ export default function ShikoyatPage() {
       ) : (
         <>
           <PageHero
-            icon={MessageSquareHeart}
+            icon={MessageSquareHeart} icon3d="shikoyat"
             tone="rose"
             title="Sizni eshitamiz"
             text="Taklif, xatolik yoki shunchaki fikr — har bir xabar ToshkentGPT'ni yaxshilashga yordam beradi."

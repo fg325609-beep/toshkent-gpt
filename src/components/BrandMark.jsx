@@ -33,6 +33,7 @@ export default function BrandMark({ size = 40, variant = 'orbit', thinking = fal
       style={{ width: px, height: px }}
       aria-hidden="true"
     >
+      {variant === 'hero' && <span className="tg-brand-hero-glow" />}
       {showGlow && <span className="tg-brand-glow absolute inset-[-18%] rounded-full" />}
 
       {showPulse && (

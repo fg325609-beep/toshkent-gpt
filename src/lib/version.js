@@ -5,9 +5,22 @@
 // oynasida foydalanuvchiga ko'rsatiladi (page.jsx'da localStorage bilan
 // solishtirib, versiya oshgan bo'lsa avtomatik chiqadi).
 // ============================================================
-export const APP_VERSION = '2.6.0';
+export const APP_VERSION = '2.8.0';
  
 export const CHANGELOG = [
+  {
+    version: '2.8.0',
+    items: [
+      '✨ Yangi dizayn: jonli animatsiyalar, nurli kartalar va 3D ikonkalar — butun ilovada',
+      '👋 Salomlashuv harfma-harf yoziladi, «Tezkor boshlash» kartalari 3D boʻlib chiqadi',
+      '🔐 Kirish sahifasi yangilandi: yulduzlar turkumi foni va logotip atrofida imkoniyatlar',
+      '🎙 Ovoz studiyasida nurli ovoz toʻlqini, tariflar atrofida aylanuvchi nur',
+      '🎁 Doʻstlarni taklif qilish: yangi sahifa va havola endi rasmiy toshkentgpt.uz manzilida',
+      '🧭 Yon panelda «Doʻstlarni taklif qilish» alohida, «Taklif va shikoyat» toʻgʻri sahifani ochadi',
+      '📱 Telefonda javob yozilayotganda ekran sakramaydi: savol tepada turadi, javob ostida yoziladi',
+      '🌊 Sahifalarni pastga aylantirganda bloklar chiroyli paydo boʻladi',
+    ],
+  },
   {
     version: '2.6.0',
     items: [

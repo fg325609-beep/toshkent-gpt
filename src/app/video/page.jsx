@@ -5,6 +5,7 @@ import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { Upload, X, Film, Download, Music, ImagePlus } from 'lucide-react';
 import { PageShell, PageHero, Card, Button, Field } from '@/components/ui/kit';
+import { NeonFrame } from '@/components/fx/effects';
 import { showToast } from '@/lib/toast';
  
 // ============================================================
@@ -211,17 +212,18 @@ export default function VideoPage() {
   const totalDuration = (images.length * seconds).toFixed(1);
  
   return (
-    <PageShell title="Rasmlardan video" subtitle="Musiqa va silliq oʻtishlar bilan" back="/sozlamalar" width="sm">
+    <PageShell title="Rasmlardan video" subtitle="Musiqa va silliq oʻtishlar bilan" back="/sozlamalar" width="sm" stars>
       <PageHero
-        icon={Film}
+        icon={Film} icon3d="video"
         tone="violet"
         title="Rasmlaringizni videoga aylantiring"
         text="Rasmlarni yuklang — ular musiqa va silliq oʻtish effektlari bilan tayyor videoga aylanadi. Hammasi shu qurilmada bajariladi, rasmlar hech qayerga yuborilmaydi."
       />
 
       <Card className="space-y-5 p-5">
-        <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--tg-border-strong)] bg-[var(--tg-hover)] px-4 py-8 text-center transition hover:border-[var(--tg-gold)]">
-          <span className="tg-chip tg-chip-gold h-12 w-12 rounded-2xl">
+        <label className="relative flex cursor-pointer flex-col items-center justify-center gap-2 rounded-[20px] bg-[var(--tg-glass)] px-4 py-9 text-center transition hover:bg-[color-mix(in_srgb,var(--tg-neon)_6%,var(--tg-glass))]">
+          <NeonFrame radius={20} />
+          <span className="tg-upload-bob flex h-12 w-12 items-center justify-center rounded-2xl bg-[color-mix(in_srgb,var(--tg-neon)_14%,transparent)] text-[var(--tg-neon)] shadow-[0_0_24px_-6px_var(--tg-neon)]">
             <ImagePlus size={22} />
           </span>
           <span className="text-[14px] font-medium">Rasmlarni tanlang</span>

@@ -23,12 +23,13 @@ import { recordEvent, maskEmail } from './stats';
 import { isUserBlocked } from './moderation';
 import { tgCall, sendTelegramText, answerCallbackQuery, notifyAdminText, getBotUsername } from './telegram';
 import { starsFor } from '@/lib/stars-price';
+import { PUBLIC_SITE_URL } from '@/lib/site';
 
 export const STAR_KEYS = ['pro', 'max', 'promax', 'voice'];
 const DAY_S = 24 * 60 * 60;
 const ORDER_MAX_AGE_MS = DAY_S * 1000;
 const WEB_TOKEN_TTL_S = 30 * 60;
-const SITE = () => (process.env.NEXTAUTH_URL || process.env.AUTH_URL || 'https://toshkentgpt.uz').replace(/\/+$/, '');
+const SITE = () => PUBLIC_SITE_URL;
 
 const K = {
   link: (tgUserId) => `tg:telegram-link:${tgUserId}`, // webhook bilan bir xil kalit

@@ -1,6 +1,7 @@
 import Link from 'next/link';
-import { Sparkles, ImageIcon, Film, Presentation, FileText, Clapperboard, Mic, Globe, Cloud } from 'lucide-react';
 import { PageShell, Card } from '@/components/ui/kit';
+import { Icon3D } from '@/components/fx/effects';
+import { RevealBox } from '@/components/fx/reveal';
  
 // ============================================================
 // SEO sahifasi — "ToshkentGPT nima?"
@@ -60,8 +61,9 @@ const IMKONIYATLAR = [
   },
 ];
 
-const ICONS = [Sparkles, ImageIcon, Film, Presentation, FileText, Clapperboard, Mic, Globe, Cloud];
-const TONES = ['gold', 'violet', 'rose', 'teal', 'sky', 'orange', 'lime', 'sky', 'teal'];
+// v2.8.0: har bir imkoniyat uchun 3D ikonka (public/3d, MIT litsenziyali Fluent 3D).
+const ICONS_3D = ['suhbat', 'rasm', 'video', 'prezentatsiya', 'fayllar', 'klip', 'ovoz', 'qidir', 'havola'];
+const GLOWS = ['gold', 'teal', 'violet', 'teal', 'gold', 'teal', 'violet', 'teal', 'gold'];
  
 const SAVOLLAR = [
   {
@@ -90,6 +92,7 @@ export default function ToshkentGptNimaPage() {
   return (
     <PageShell title="ToshkentGPT nima?" subtitle="Oʻzbek tilida AI yordamchi" back="/" width="lg">
       <section className="pt-2 text-center">
+        <Icon3D name="robot" size={96} glow="teal" float priority enter="tg-zoom" className="mx-auto mb-3" />
         <h1 className="text-[30px] font-extrabold leading-tight tracking-tight sm:text-[40px]">
           <span className="tg-gradient-text">ToshkentGPT nima?</span>
         </h1>
@@ -110,17 +113,15 @@ export default function ToshkentGptNimaPage() {
         <h2 className="mb-4 text-[20px] font-bold">ToshkentGPT nimalar qila oladi?</h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {IMKONIYATLAR.map((item, i) => (
-            <Card key={item.sarlavha} interactive className="flex gap-3.5 p-4">
-              {(() => {
-                // Server komponentidan client komponentiga funksiya (ikonka) berib bo'lmaydi —
-                // ikonka shu yerning o'zida chiziladi.
-                const Icon = ICONS[i % ICONS.length];
-                return (
-                  <span className={`tg-chip tg-chip-${TONES[i % TONES.length]} h-10 w-10 flex-shrink-0`}>
-                    <Icon size={20} />
-                  </span>
-                );
-              })()}
+            <Card
+              key={item.sarlavha}
+              interactive
+              className="flex gap-3.5 p-4"
+              // Ekranga kirganda ustun bo'yicha birin-ketin chiqadi (AOS uslubi).
+              reveal="fade-up"
+              revealDelay={(i % 3) * 90}
+            >
+              <Icon3D name={ICONS_3D[i % ICONS_3D.length]} size={46} glow={GLOWS[i % GLOWS.length]} />
               <div className="min-w-0">
                 <h3 className="text-[15px] font-semibold">{item.sarlavha}</h3>
                 <p className="mt-1 text-[13px] leading-relaxed text-[var(--tg-text-3)]">{item.matn}</p>
@@ -133,11 +134,11 @@ export default function ToshkentGptNimaPage() {
       <section>
         <h2 className="mb-4 text-[20px] font-bold">Koʻp beriladigan savollar</h2>
         <div className="tg-group">
-          {SAVOLLAR.map((item) => (
-            <div key={item.savol} className="px-5 py-4">
+          {SAVOLLAR.map((item, i) => (
+            <RevealBox key={item.savol} className="px-5 py-4" reveal="rise" delay={i * 60}>
               <h3 className="text-[15px] font-semibold">{item.savol}</h3>
               <p className="mt-1 text-[13.5px] leading-relaxed text-[var(--tg-text-3)]">{item.javob}</p>
-            </div>
+            </RevealBox>
           ))}
         </div>
       </section>

@@ -14,7 +14,7 @@ export default function FoydalanishShartlariPage() {
   return (
     <PageShell title="Foydalanish shartlari" subtitle="Oxirgi yangilanish: 2026-yil dekabr" back="/sozlamalar">
       <PageHero
-        icon={FileCheck}
+        icon={FileCheck} icon3d="shartlar"
         tone="slate"
         title="Foydalanish shartlari"
         text="ToshkentGPT'dan foydalanish orqali siz quyidagi shartlarga rozilik bildirasiz. Iltimos, diqqat bilan oʻqing."

@@ -4,6 +4,7 @@ import { getUserState } from '../../_lib/user-plan';
 import { getUserSubscriptions, removeSubscription } from '../../_lib/push';
 import { getRedis } from '../../_lib/redis';
 import { PLANS } from '@/app/plans';
+import { VAPID_SUBJECT } from '@/lib/site';
  
 // ============================================================
 // Vercel Cron har kuni shu manzilga so'rov yuboradi (vercel.json'da
@@ -28,7 +29,7 @@ export async function GET(req) {
   if (!vapidPublic || !vapidPrivate) {
     return Response.json({ ok: false, error: "VAPID kalitlar sozlanmagan." });
   }
-  webpush.setVapidDetails('mailto:admin@toshkent-gpt.vercel.app', vapidPublic, vapidPrivate);
+  webpush.setVapidDetails(VAPID_SUBJECT, vapidPublic, vapidPrivate);
  
   const redis = getRedis();
   const users = await listTrackedUsers();

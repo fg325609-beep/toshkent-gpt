@@ -112,12 +112,12 @@ export default function FayllarPage() {
 
   return (
     <PageShell title="Fayllar tarixi" subtitle="Yuklangan va AI yaratgan fayllar" back="/sozlamalar" width="lg">
-      <PageHero icon={FolderOpen} tone="orange" title="Barcha fayllaringiz bir joyda" text="Suhbatlarda yuklagan rasmlaringiz va ToshkentGPT yaratgan rasm, prezentatsiya va ovozlar." />
+      <PageHero icon={FolderOpen} icon3d="fayllar" tone="orange" title="Barcha fayllaringiz bir joyda" text="Suhbatlarda yuklagan rasmlaringiz va ToshkentGPT yaratgan rasm, prezentatsiya va ovozlar." />
 
       {!loaded && <InlineLoader />}
 
       {loaded && items.length === 0 && (
-        <EmptyState icon={Inbox} title="Hozircha fayl yoʻq" text="Yuklagan yoki bot yaratgan rasm, prezentatsiya va ovozlar shu yerda koʻrinadi." />
+        <EmptyState icon={Inbox} icon3d="fayllar" title="Hozircha fayl yoʻq" text="Yuklagan yoki bot yaratgan rasm, prezentatsiya va ovozlar shu yerda koʻrinadi." />
       )}
 
       {loaded && items.length > 0 && (
@@ -138,8 +138,8 @@ export default function FayllarPage() {
             <EmptyState icon={Inbox} title="Bu turdagi fayl yoʻq" />
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-              {visible.map((item) => (
-                <Card key={item.id} interactive className="group flex flex-col overflow-hidden">
+              {visible.map((item, i) => (
+                <Card key={item.id} interactive className="group flex flex-col overflow-hidden" reveal="zoom-in" revealDelay={(i % 4) * 70}>
                   <div className="relative aspect-[4/3] w-full overflow-hidden bg-[var(--tg-hover)]">
                     {item.kind === 'image' ? (
                       <img src={item.dataUrl} alt={item.name} className="h-full w-full object-cover transition duration-300 group-hover:scale-105" loading="lazy" />

@@ -2,9 +2,11 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Sparkles, ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import { COMMANDS } from '@/lib/commands';
 import BrandMark from './BrandMark';
+import TypeText from './fx/TypeText';
+import { Icon3D, useTilt } from './fx/effects';
 
 // Tez boshlash uchun tayyor savollar — bosilganda DARHOL yuboriladi
 // (buyruq tugmalaridan farqi shu: ularda foydalanuvchi mavzuni oʻzi yozadi).
@@ -22,11 +24,17 @@ const FONTS = {
   mono: 'var(--font-geist-mono)',
 };
 
+// v2.8.0: katta sarlavha endi — salomlashuv ("Xayrli kun, Farhod!"), admin
+// sarlavhasi uning ostida turadi (videodagi namunadek). O'lcham sozlamasi
+// shu ikkinchi qatorga qo'llanadi.
 const SIZES = {
-  sm: 'text-[22px] sm:text-[28px]',
-  md: 'text-[28px] sm:text-[36px]',
-  lg: 'text-[34px] sm:text-[46px]',
+  sm: 'text-[16px] sm:text-[18px]',
+  md: 'text-[18px] sm:text-[21px]',
+  lg: 'text-[21px] sm:text-[25px]',
 };
+
+// Har bir buyruq kartasi uchun 3D ikonka (public/3d).
+const CARD_ICON = { rasm: 'rasm', qidir: 'qidir', kod: 'kod', prezentatsiya: 'prezentatsiya', ovoz: 'ovoz' };
 
 // Rang va shriftni CSS uslubiga aylantiradi. Gradient tanlangan bo'lsa
 // matnning o'zi gradient bilan bo'yaladi, aks holda oddiy bitta rang.
@@ -48,97 +56,137 @@ export function heroTitleStyle(hero) {
   };
 }
 
-function timeGreeting(name) {
+function timeGreeting() {
   const h = new Date().getHours();
-  const part = h < 5 ? 'Xayrli tun' : h < 12 ? 'Xayrli tong' : h < 18 ? 'Xayrli kun' : 'Xayrli kech';
-  return name ? `${part}, ${name}!` : `${part}!`;
+  return h < 5 ? 'Xayrli tun' : h < 12 ? 'Xayrli tong' : h < 18 ? 'Xayrli kun' : 'Xayrli kech';
+}
+
+/** Tezkor boshlash kartasi: sarlavha, izoh, burchakda 3D ikonka; kursorga qarab egiladi. */
+function QuickCard({ index, title, hint, icon, glow = 'gold', onClick, href, accent = false }) {
+  const tiltRef = useTilt(8);
+  const cls = `tg-glass-card tg-tilt tg-in-3d tg-start-card group relative flex h-[148px] w-[148px] flex-shrink-0 snap-start flex-col overflow-hidden p-3.5 text-left sm:h-[156px] sm:w-auto ${
+    accent ? 'border-[color-mix(in_srgb,var(--tg-neon)_35%,transparent)]' : ''
+  }`;
+  const body = (
+    <>
+      <span className="relative z-10 block text-[13.5px] font-bold leading-tight text-[var(--tg-text-1)]">
+        {title}
+        {href && <ArrowUpRight size={13} className="ml-0.5 inline text-[var(--tg-neon)]" />}
+      </span>
+      <span className="relative z-10 mt-1 line-clamp-2 pr-2 text-[11px] leading-snug text-[var(--tg-text-3)]">{hint}</span>
+      <span className="pointer-events-none absolute -bottom-1 -right-1 transition-transform duration-500 group-hover:-translate-y-1 group-hover:scale-110">
+        <Icon3D name={icon} size={68} glow={glow} priority />
+      </span>
+    </>
+  );
+  const style = { '--d': `${380 + index * 85}ms` };
+  if (href) {
+    return (
+      <Link ref={tiltRef} href={href} className={cls} style={style}>
+        {body}
+      </Link>
+    );
+  }
+  return (
+    <button ref={tiltRef} type="button" onClick={onClick} className={cls} style={style}>
+      {body}
+    </button>
+  );
 }
 
 // ============================================================
-// Suhbat hali boshlanmagandagi ekran.
+// Suhbat hali boshlanmagandagi ekran (v2.8.0 — namuna videoga qarab):
 //
-//   1) salomlashuv (kun vaqtiga qarab) + katta sarlavha
-//   2) YOZISH QATORI — ekranning o'rtasida (children sifatida keladi)
-//   3) imkoniyat kartalari (buyruqlar + Podkast→klip) va tayyor savollar
+//   1) harakatlanuvchi logotip (neon halqa) — kattalashib paydo bo'ladi
+//   2) "Xayrli kun, Farhod!" — harfma-harf yoziladi, ism oltin rangda
+//   3) admin sarlavhasi + izoh
+//   4) YOZISH QATORI (children)
+//   5) "Tezkor boshlash" — 3D ikonkali kartalar 3D bo'lib turib keladi
+//   6) tayyor savollar
 // ============================================================
-export default function StartScreen({ hero, firstName, onCommandPick, onSuggestionClick, children }) {
+export default function StartScreen({ hero, firstName, onCommandPick, onSuggestionClick, paused = false, children }) {
   const title = hero?.text || 'Xoʻsh, nimadan boshlaymiz?';
   const subtitle = hero?.subtitle;
   // Salomlashuv kun vaqtiga bog'liq — server va brauzer soati farq qilmasligi
   // uchun faqat brauzerda (mount'dan keyin) hisoblanadi.
   const [greeting, setGreeting] = useState('');
   useEffect(() => {
-    setGreeting(timeGreeting(firstName));
-  }, [firstName]);
+    setGreeting(timeGreeting());
+  }, []);
+
+  const name = (firstName || '').trim().split(/\s+/)[0];
+  const segments = greeting ? (name ? [{ text: `${greeting}, ` }, { text: `${name}!`, className: 'tg-grad-gold' }] : [{ text: `${greeting}!` }]) : null;
 
   return (
-   <main className="relative z-10 flex-1 overflow-y-auto lg:overflow-hidden px-4 py-6 sm:px-6 tg-scroll">
+    <main className={`tg-start relative z-10 flex-1 overflow-y-auto px-4 py-6 tg-scroll sm:px-6 ${paused ? 'tg-anim-paused' : ''}`}>
       <div className="tg-aurora" />
-      <div className="relative mx-auto flex min-h-full max-w-2xl flex-col items-center justify-center py-4">
-        <div className="tg-fade-in mb-4">
+      <div className="tg-vignette" />
+      <div className="relative mx-auto flex min-h-full max-w-4xl flex-col items-center justify-center py-2">
+        <div className="tg-zoom tg-start-logo mb-4">
           <BrandMark size={84} variant="hero" />
         </div>
-        <p className="tg-fade-in mb-2 min-h-[18px] text-[13px] font-medium text-[var(--tg-text-3)]">{greeting}</p>
-        <h2 className={`tg-fade-in text-center font-extrabold leading-[1.1] tracking-tight ${SIZES[hero?.size] || SIZES.md}`} style={heroTitleStyle(hero)}>
-          {title}
+
+        <h2
+          className="min-h-[1.2em] text-center text-[30px] font-extrabold leading-[1.15] tracking-tight text-[var(--tg-text-1)] sm:text-[40px]"
+          style={{ fontFamily: 'var(--font-display)' }}
+        >
+          {segments && <TypeText key={greeting + name} segments={segments} delay={250} speed={40} />}
         </h2>
-        {subtitle && <p className="tg-fade-in mt-3 max-w-md text-center text-sm leading-relaxed text-[var(--tg-text-2)]">{subtitle}</p>}
+
+        <p
+          className={`tg-in mt-2 max-w-xl text-center font-semibold leading-snug ${SIZES[hero?.size] || SIZES.md}`}
+          style={{ ...heroTitleStyle(hero), '--d': '600ms' }}
+        >
+          {title}
+        </p>
+        {subtitle && (
+          <p className="tg-in mt-1.5 max-w-md text-center text-[13.5px] leading-relaxed text-[var(--tg-text-3)]" style={{ '--d': '720ms' }}>
+            {subtitle}
+          </p>
+        )}
 
         {/* Yozish qatori — aynan shu yerda, o'rtada turadi. */}
-        <div className="tg-rise mt-7 w-full">{children}</div>
+        <div className="tg-in mt-6 w-full max-w-2xl" style={{ '--d': '260ms' }}>
+          {children}
+        </div>
 
-        {/* Imkoniyat kartalari */}
-        <div className="tg-rise mt-5 grid w-full grid-cols-2 gap-2 sm:grid-cols-3 [animation-delay:80ms]">
-          {COMMANDS.map((cmd) => {
-            const Icon = cmd.icon;
-            return (
-              <button
+        {/* Tezkor boshlash — 3D ikonkali kartalar */}
+        <div className="mt-6 w-full">
+          <p className="tg-in mb-2.5 px-1 text-[12px] font-semibold text-[var(--tg-text-3)]" style={{ '--d': '360ms' }}>
+            Tezkor boshlash
+          </p>
+          <div className="tg-hscroll -mx-4 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-4 pb-3 pt-1 [perspective:1000px] sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 lg:grid-cols-6">
+            {COMMANDS.map((cmd, i) => (
+              <QuickCard
                 key={cmd.id}
-                type="button"
+                index={i}
+                title={cmd.label}
+                hint={cmd.hint}
+                icon={CARD_ICON[cmd.id] || 'yulduz'}
+                glow={i % 2 ? 'teal' : 'gold'}
                 onClick={() => onCommandPick?.(cmd.prefix)}
-                className="tg-card group flex flex-col items-start gap-2 rounded-2xl border border-[var(--tg-border)] bg-[var(--tg-surface-2)] p-3 text-left transition hover:-translate-y-0.5 hover:border-[var(--tg-border-strong)] hover:bg-[var(--tg-hover)]"
-              >
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--tg-gold)]/12 text-[var(--tg-gold)] transition group-hover:bg-[var(--tg-gold)]/20">
-                  <Icon size={16} />
-                </span>
-                <span className="min-w-0">
-                  <span className="block text-[13px] font-semibold text-[var(--tg-text-1)]">{cmd.label}</span>
-                  <span className="mt-0.5 block text-[11px] leading-snug text-[var(--tg-text-3)]">{cmd.hint}</span>
-                </span>
-              </button>
-            );
-          })}
-          <Link
-            href="/klip"
-            className="tg-card group flex flex-col items-start gap-2 rounded-2xl border border-[var(--tg-teal)]/30 bg-[var(--tg-teal)]/6 p-3 text-left transition hover:-translate-y-0.5 hover:border-[var(--tg-teal)]/60"
-          >
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--tg-teal)]/15 text-[var(--tg-teal)]">
-              <Sparkles size={16} />
-            </span>
-            <span className="min-w-0">
-              <span className="flex items-center gap-1 text-[13px] font-semibold text-[var(--tg-text-1)]">
-                Podkast → klip <ArrowUpRight size={12} className="text-[var(--tg-teal)]" />
-              </span>
-              <span className="mt-0.5 block text-[11px] leading-snug text-[var(--tg-text-3)]">Hook, subtitr, 9:16 — tayyor</span>
-            </span>
-          </Link>
+              />
+            ))}
+            <QuickCard index={COMMANDS.length} title="Podkast → klip" hint="Hook, subtitr, 9:16 — tayyor" icon="klip" glow="teal" href="/klip" accent />
+          </div>
         </div>
 
         {/* Tayyor savollar — bosilsa darhol yuboriladi. */}
-        <div className="tg-rise mt-4 flex flex-wrap justify-center gap-2 [animation-delay:140ms]">
-          {QUICK_ASKS.map((q) => (
+        <div className="mt-2 flex flex-wrap justify-center gap-2">
+          {QUICK_ASKS.map((q, i) => (
             <button
               key={q}
               type="button"
               onClick={() => onSuggestionClick(q)}
-              className="rounded-full border border-[var(--tg-border)] px-3.5 py-1.5 text-xs text-[var(--tg-text-2)] transition hover:border-[var(--tg-border-strong)] hover:bg-[var(--tg-hover)] hover:text-[var(--tg-text-1)]"
+              className="tg-in rounded-full border border-[var(--tg-glass-brd)] bg-[var(--tg-glass)] px-3.5 py-1.5 text-xs text-[var(--tg-text-2)] backdrop-blur transition hover:border-[color-mix(in_srgb,var(--tg-neon)_45%,transparent)] hover:text-[var(--tg-text-1)] hover:shadow-[0_0_18px_-6px_var(--tg-neon)]"
+              style={{ '--d': `${900 + i * 60}ms` }}
             >
               {q}
             </button>
           ))}
         </div>
 
-        <p className="mt-5 text-center text-[11px] text-[var(--tg-text-4)]">
+        <p className="tg-in mt-5 text-center text-[11px] text-[var(--tg-text-4)]" style={{ '--d': '1150ms' }}>
           Rasm, video, audio, PDF, Word, Excel — hammasini tashlang · ToshkentGPT xato qilishi mumkin
         </p>
       </div>

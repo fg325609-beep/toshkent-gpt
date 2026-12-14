@@ -3,6 +3,7 @@ import "./globals.css";
 import RegisterSW from "./register-sw";
 import AuthSessionProvider from "./session-provider";
 import ToastContainer from "@/components/ToastContainer";
+import { RevealReady } from "@/components/fx/reveal";
  
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -135,7 +136,10 @@ export default function RootLayout({ children }) {
           // aks holda bir lahza noto'g'ri rang ko'rinib (FOUC), keyin almashadi.
           dangerouslySetInnerHTML={{
             __html:
-              "try{document.documentElement.setAttribute('data-theme', localStorage.getItem('tg-theme') || 'dark')}catch(e){}",
+              // tg-js: scroll animatsiyalari yoqiladi. Agar JavaScript 4 soniyada ishga
+              // tushmasa (sekin internet, bloklangan skript) — klass olib tashlanadi va
+              // kontent animatsiyasiz, darhol ko'rinadi. Hech narsa yashirin qolmaydi.
+              "try{document.documentElement.setAttribute('data-theme', localStorage.getItem('tg-theme') || 'dark')}catch(e){}document.documentElement.classList.add('tg-js');setTimeout(function(){if(!window.__tgReveal)document.documentElement.classList.remove('tg-js')},4000);",
           }}
         />
                 <script
@@ -157,6 +161,7 @@ export default function RootLayout({ children }) {
           }}
         />
         <AuthSessionProvider>{children}</AuthSessionProvider>
+        <RevealReady />
         <ToastContainer />
         <RegisterSW />
       </body>

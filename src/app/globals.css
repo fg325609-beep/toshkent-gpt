@@ -538,12 +538,18 @@ body {
     outline-offset: -2px;
   }
 
-  /* Karta */
+  /* Karta (v2.8.0: qorong'i rejimda shisha — orqadagi nur biroz ko'rinadi) */
   .tg-panel {
     border: 1px solid var(--tg-border);
     background: var(--tg-surface);
     border-radius: 18px;
     box-shadow: var(--tg-shadow-sm);
+  }
+  [data-theme='dark'] .tg-panel:not(.tg-panel-accent),
+  [data-theme='dark'] .tg-group {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0) 45%), rgba(22, 24, 27, 0.78);
+    -webkit-backdrop-filter: blur(12px) saturate(140%);
+    backdrop-filter: blur(12px) saturate(140%);
   }
   .tg-panel-interactive {
     transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
@@ -704,15 +710,15 @@ body {
     color: transparent;
   }
 
-  /* Bloklarning ketma-ket paydo bo'lishi */
-  .tg-stagger > * { animation: tg-rise 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
-  .tg-stagger > *:nth-child(2) { animation-delay: 0.05s; }
-  .tg-stagger > *:nth-child(3) { animation-delay: 0.1s; }
-  .tg-stagger > *:nth-child(4) { animation-delay: 0.15s; }
-  .tg-stagger > *:nth-child(5) { animation-delay: 0.2s; }
-  .tg-stagger > *:nth-child(6) { animation-delay: 0.25s; }
-  .tg-stagger > *:nth-child(7) { animation-delay: 0.3s; }
-  .tg-stagger > *:nth-child(n + 8) { animation-delay: 0.34s; }
+  /* Bloklarning ketma-ket paydo bo'lishi (v2.8.0: xiralikdan aniqlanib, sekinroq) */
+  .tg-stagger > * { animation: tg-in 0.7s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+  .tg-stagger > *:nth-child(2) { animation-delay: 0.08s; }
+  .tg-stagger > *:nth-child(3) { animation-delay: 0.16s; }
+  .tg-stagger > *:nth-child(4) { animation-delay: 0.24s; }
+  .tg-stagger > *:nth-child(5) { animation-delay: 0.32s; }
+  .tg-stagger > *:nth-child(6) { animation-delay: 0.4s; }
+  .tg-stagger > *:nth-child(7) { animation-delay: 0.48s; }
+  .tg-stagger > *:nth-child(n + 8) { animation-delay: 0.54s; }
 
   /* Hero ikonkasi atrofidagi nur */
   @keyframes tg-hero-float {
@@ -751,4 +757,369 @@ body {
   @media (prefers-reduced-motion: reduce) {
     .tg-stagger > *, .tg-hero-icon, .tg-btn-primary::after, .tg-toggle::after { animation: none !important; transition: none !important; }
   }
+}
+
+/* ===================================================================
+   v2.8.0 — HARAKAT VA NUR TIZIMI (namuna videoga qarab)
+   Qorong'i fon + oltin/teal nur, shisha kartalar, 3D ikonkalar, neon
+   punktir, yulduzlar turkumi, ovoz to'lqini, orbita kometasi, uchqunlar,
+   "yozuv mashinkasi" sarlavhalar, kartalarning 3D bo'lib "turib kelishi".
+   Komponentlar: src/components/fx/*. Hammasi reduced-motion'da o'chadi.
+   =================================================================== */
+:root,
+[data-theme='dark'] {
+  --tg-gold-hi: #f6c860;
+  --tg-neon: #45e1d0;
+  --tg-violet: #a78bfa;
+  --tg-glass: rgba(20, 23, 26, 0.62);
+  --tg-glass-brd: rgba(255, 255, 255, 0.085);
+  --tg-glass-hi: rgba(255, 255, 255, 0.055);
+  --tg-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --tg-ease-spring: cubic-bezier(0.2, 0.9, 0.25, 1.15);
+}
+[data-theme='light'] {
+  --tg-gold-hi: #d4961f;
+  --tg-neon: #10a595;
+  --tg-violet: #6d5df0;
+  --tg-glass: rgba(255, 255, 255, 0.74);
+  --tg-glass-brd: rgba(20, 22, 28, 0.08);
+  --tg-glass-hi: rgba(255, 255, 255, 0.95);
+}
+
+@property --tg-cta-a {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes tg-cta-spin { to { --tg-cta-a: 360deg; } }
+
+/* --- Kirish animatsiyalari --- */
+@keyframes tg-in {
+  from { opacity: 0; transform: translate3d(0, 18px, 0) scale(0.985); filter: blur(6px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+@keyframes tg-in-3d {
+  0% { opacity: 0; transform: perspective(900px) translate3d(0, 38px, 0) rotateX(34deg) scale(0.94); }
+  55% { opacity: 1; }
+  100% { opacity: 1; transform: perspective(900px) translate3d(0, 0, 0) rotateX(0deg) scale(1); }
+}
+@keyframes tg-in-left {
+  from { opacity: 0; transform: perspective(900px) translate3d(-46px, 10px, 0) rotateY(22deg) scale(0.95); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes tg-zoom-pop {
+  0% { opacity: 0; transform: scale(0.18) translateY(36px) rotate(-8deg); filter: blur(10px); }
+  55% { opacity: 1; transform: scale(1.07) translateY(-6px) rotate(2deg); filter: none; }
+  78% { transform: scale(0.98) translateY(1px) rotate(-1deg); }
+  100% { opacity: 1; transform: scale(1) translateY(0) rotate(0deg); }
+}
+@keyframes tg-float3 {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(-2deg); }
+  50% { transform: translate3d(0, -9px, 0) rotate(2deg); }
+}
+@keyframes tg-title-glow {
+  0%, 100% { text-shadow: 0 0 0 transparent; }
+  50% { text-shadow: 0 0 24px color-mix(in srgb, var(--tg-gold-hi) 35%, transparent); }
+}
+.tg-in { animation: tg-in 0.75s var(--tg-ease-out) backwards; animation-delay: var(--d, 0ms); }
+.tg-in-3d { animation: tg-in-3d 0.95s var(--tg-ease-out) backwards; animation-delay: var(--d, 0ms); transform-origin: 50% 100%; }
+.tg-in-left { animation: tg-in-left 0.85s var(--tg-ease-out) backwards; animation-delay: var(--d, 0ms); }
+.tg-zoom { animation: tg-zoom-pop 1.15s var(--tg-ease-out) backwards; animation-delay: var(--d, 0ms); }
+/* Splash ekrani ko'rinib turganda boshlanish ekrani animatsiyalari "kutib turadi" —
+   splash yopilgach boshidan o'ynaydi (aks holda splash ortida o'tib ketardi). */
+.tg-anim-paused *, .tg-anim-paused *::after, .tg-anim-paused *::before { animation-play-state: paused !important; }
+
+/* Boshlanish ekrani: katta va baland ekranda scroll yo'q; past ekranda ixchamroq */
+@media (min-width: 1024px) and (min-height: 760px) { .tg-start { overflow: hidden; } }
+@media (min-width: 1024px) and (max-height: 759px) {
+  .tg-start .tg-start-logo { margin-bottom: 4px; zoom: 0.82; }
+  .tg-start .tg-start-card { height: 132px; }
+}
+.tg-hscroll { scrollbar-width: none; }
+.tg-hscroll::-webkit-scrollbar { display: none; }
+.tg-float { animation: tg-float3 6s ease-in-out infinite; animation-delay: var(--fd, 0s); }
+
+/* --- Scroll animatsiyalari (AOS uslubida): data-reveal="…" + fx/reveal.jsx (useReveal) ---
+   Ko'rinmaguncha faqat opacity:0 (transform yo'q — ichidagi fixed elementlar joyidan
+   siljimaydi). Ekranga kirganda bir martalik keyframe animatsiya o'ynaydi; tugagach
+   hech narsa "ushlab" turmaydi, shuning uchun kartaning o'z hover/tilt effektlari
+   avvalgidek tez ishlaydi. */
+@keyframes tg-rv-fade-up { from { opacity: 0; transform: translate3d(0, 34px, 0); } }
+@keyframes tg-rv-rise { from { opacity: 0; transform: translate3d(0, 14px, 0); } }
+@keyframes tg-rv-fade-down { from { opacity: 0; transform: translate3d(0, -26px, 0); } }
+@keyframes tg-rv-fade-left { from { opacity: 0; transform: translate3d(40px, 0, 0); } }
+@keyframes tg-rv-fade-right { from { opacity: 0; transform: translate3d(-40px, 0, 0); } }
+@keyframes tg-rv-zoom-in { from { opacity: 0; transform: scale(0.88); filter: blur(6px); } }
+@keyframes tg-rv-zoom-out { from { opacity: 0; transform: scale(1.08); filter: blur(6px); } }
+@keyframes tg-rv-flip-up {
+  from { opacity: 0; transform: perspective(900px) translate3d(0, 30px, 0) rotateX(32deg); transform-origin: 50% 100%; }
+  to { transform-origin: 50% 100%; }
+}
+@keyframes tg-rv-blur { from { opacity: 0; filter: blur(10px); transform: translate3d(0, 12px, 0); } }
+.tg-js [data-reveal]:not([data-shown]) { opacity: 0; }
+/* Blok hali ko'rinmagan bo'lsa, ichidagi animatsiyalar (yozuv, 3D ikonka, uchqunlar) kutib
+   turadi — blok ochilganda boshidan o'ynaydi, foydalanuvchi ko'rmay qolmaydi. */
+.tg-js [data-reveal]:not([data-shown]) *,
+.tg-js [data-reveal]:not([data-shown]) *::before,
+.tg-js [data-reveal]:not([data-shown]) *::after { animation-play-state: paused !important; }
+.tg-js [data-reveal][data-shown] { animation: tg-rv-fade-up 0.85s var(--tg-ease-out) var(--rd, 0ms) backwards; }
+.tg-js [data-reveal='rise'][data-shown] { animation-name: tg-rv-rise; animation-duration: 0.6s; }
+.tg-js [data-reveal='fade-down'][data-shown] { animation-name: tg-rv-fade-down; }
+.tg-js [data-reveal='fade-left'][data-shown] { animation-name: tg-rv-fade-left; }
+.tg-js [data-reveal='fade-right'][data-shown] { animation-name: tg-rv-fade-right; }
+.tg-js [data-reveal='zoom-in'][data-shown] { animation-name: tg-rv-zoom-in; }
+.tg-js [data-reveal='zoom-out'][data-shown] { animation-name: tg-rv-zoom-out; }
+.tg-js [data-reveal='flip-up'][data-shown] { animation-name: tg-rv-flip-up; animation-duration: 0.95s; }
+.tg-js [data-reveal='blur'][data-shown] { animation-name: tg-rv-blur; }
+
+/* --- "Yozuv mashinkasi" --- */
+@keyframes tg-tw-show { to { visibility: visible; } }
+/* Kursor faqat o'z harfi "yozilayotgan" lahzada ko'rinadi. Animatsiya visibility bilan
+   (compositor'dagi opacity animatsiyasi juda qisqa bo'lsa, oxirgi holatda "qotib" qolardi). */
+@keyframes tg-tw-caret { from, to { visibility: visible; } }
+@keyframes tg-tw-caret-end { 0%, 49.9% { visibility: visible; } 50%, 100% { visibility: hidden; } }
+.tg-tw-word { display: inline-block; white-space: nowrap; }
+.tg-tw-c { position: relative; visibility: hidden; animation: tg-tw-show 1ms linear forwards; animation-delay: var(--t, 0ms); }
+.tg-tw-caret::after {
+  content: '';
+  position: absolute;
+  right: -0.08em;
+  top: 0.14em;
+  bottom: 0.08em;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--tg-gold-hi);
+  box-shadow: 0 0 10px var(--tg-gold-hi);
+  visibility: hidden;
+  animation: tg-tw-caret var(--s, 42ms) linear;
+  animation-delay: var(--t, 0ms);
+}
+.tg-tw-last::after { animation: tg-tw-caret-end 0.9s linear 4; animation-delay: var(--t, 0ms); }
+
+/* --- Shisha karta --- */
+@layer components {
+  .tg-glass-card {
+    position: relative;
+    border-radius: 20px;
+    border: 1px solid var(--tg-glass-brd);
+    background: linear-gradient(180deg, var(--tg-glass-hi), transparent 42%), var(--tg-glass);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    backdrop-filter: blur(14px) saturate(140%);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 24px 48px -28px rgba(0, 0, 0, 0.7);
+  }
+  [data-theme='light'] .tg-glass-card { box-shadow: 0 1px 0 #fff inset, 0 18px 40px -26px rgba(20, 22, 28, 0.25); }
+
+  /* 3D egiladigan karta (useTilt) — ichidagi yaltirash qatlami bilan */
+  .tg-tilt {
+    transform: perspective(800px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+    transition: transform 0.3s var(--tg-ease-out), border-color 0.25s ease, box-shadow 0.3s ease;
+    will-change: transform;
+  }
+  .tg-tilt::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(circle at var(--gx, 50%) var(--gy, 0%), rgba(255, 255, 255, 0.16), transparent 55%);
+    opacity: var(--go, 0);
+    transition: opacity 0.3s ease;
+  }
+  .tg-tilt:hover {
+    border-color: color-mix(in srgb, var(--tg-neon) 45%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--tg-neon) 20%, transparent), 0 18px 46px -18px color-mix(in srgb, var(--tg-neon) 45%, transparent);
+  }
+
+  /* Tanlov "tabletkasi" — tanlanganda chapdan neon bilan to'ladi (videodagidek) */
+  .tg-pill {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border-radius: 12px;
+    border: 1px solid var(--tg-glass-brd);
+    background: var(--tg-glass);
+    padding: 9px 13px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--tg-text-2);
+    transition: color 0.3s ease, border-color 0.3s ease, transform 0.15s ease, box-shadow 0.3s ease;
+  }
+  .tg-pill::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(120deg, var(--tg-neon), color-mix(in srgb, var(--tg-teal) 85%, #fff));
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform 0.45s var(--tg-ease-out);
+  }
+  .tg-pill:hover { border-color: color-mix(in srgb, var(--tg-neon) 45%, transparent); color: var(--tg-text-1); }
+  .tg-pill:active { transform: scale(0.97); }
+  .tg-pill[aria-pressed='true'] { color: #04201d; border-color: transparent; box-shadow: 0 0 22px -4px color-mix(in srgb, var(--tg-neon) 70%, transparent); }
+  .tg-pill[aria-pressed='true']::before { transform: scaleX(1); }
+  .tg-pill:focus-visible { outline: 2px solid var(--tg-ring); outline-offset: 2px; }
+
+  /* Katta CTA tugma — oltin → teal, yaltirash, nur halqasi */
+  .tg-cta {
+    position: relative;
+    isolation: isolate;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    border-radius: 999px;
+    padding: 0 28px;
+    height: 54px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #0d0f14;
+    background: linear-gradient(100deg, #f6c860 0%, #e4a93b 38%, #45c9bb 100%);
+    box-shadow: 0 10px 34px -10px rgba(228, 169, 59, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    transition: transform 0.2s var(--tg-ease-out), box-shadow 0.3s ease, filter 0.2s ease;
+    overflow: visible;
+  }
+  .tg-cta::before {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    z-index: -1;
+    border-radius: inherit;
+    background: conic-gradient(from var(--tg-cta-a, 0deg), transparent 0 60%, rgba(246, 200, 96, 0.9), rgba(69, 225, 208, 0.9), transparent 90%);
+    filter: blur(5px);
+    opacity: 0;
+    transition: opacity 0.3s ease;
+    animation: tg-cta-spin 3.2s linear infinite;
+  }
+  .tg-cta:hover:not(:disabled) { transform: translateY(-2px) scale(1.015); box-shadow: 0 16px 44px -10px rgba(69, 225, 208, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.5); }
+  .tg-cta:hover:not(:disabled)::before { opacity: 1; }
+  .tg-cta:active:not(:disabled) { transform: scale(0.98); }
+  .tg-cta:disabled { opacity: 0.55; cursor: not-allowed; }
+  .tg-cta > .tg-cta-shine { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
+  .tg-cta > .tg-cta-shine::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 40%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+    transform: translateX(-160%) skewX(-18deg);
+    animation: tg-shine 3.4s ease-in-out 1.2s infinite;
+  }
+  .tg-cta:focus-visible { outline: 2px solid var(--tg-ring); outline-offset: 3px; }
+
+  /* 3D ikonka ostidagi nur */
+  .tg-icon3d-glow { position: absolute; inset: 12%; border-radius: 9999px; filter: blur(16px); opacity: 0.55; transition: opacity 0.3s ease, transform 0.3s ease; }
+  .tg-icon3d-glow-gold { background: radial-gradient(circle, rgba(246, 200, 96, 0.9), transparent 70%); }
+  .tg-icon3d-glow-teal { background: radial-gradient(circle, rgba(69, 225, 208, 0.85), transparent 70%); }
+  .tg-icon3d-glow-violet { background: radial-gradient(circle, rgba(167, 139, 250, 0.85), transparent 70%); }
+  [data-theme='light'] .tg-icon3d-glow { opacity: 0.32; }
+  .tg-icon3d img { filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.35)); }
+  [data-theme='light'] .tg-icon3d img { filter: drop-shadow(0 8px 12px rgba(20, 22, 28, 0.18)); }
+  .group:hover .tg-icon3d-glow { opacity: 0.9; transform: scale(1.12); }
+}
+
+/* --- Yuklash ikonkasi "sakraydi" --- */
+@keyframes tg-upload-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+.tg-upload-bob { animation: tg-upload-bob 2.4s ease-in-out infinite; }
+.group:hover .tg-upload-bob { animation-duration: 1s; }
+
+/* Yon panel havolalari — hoverda chapda neon chiziq, ikonka biroz siljiydi */
+.tg-navlink { position: relative; }
+.tg-navlink::before { content: ''; position: absolute; left: 0; top: 22%; bottom: 22%; width: 2px; border-radius: 2px; background: linear-gradient(var(--tg-gold-hi), var(--tg-neon)); box-shadow: 0 0 8px var(--tg-neon); transform: scaleY(0); transition: transform 0.25s var(--tg-ease-out); }
+.tg-navlink:hover::before { transform: scaleY(1); }
+.tg-navlink:hover svg { transform: translateX(2px) scale(1.08); }
+
+/* Yozish qatori fokusda — neon nur (v2.8.0) */
+.tg-composer:focus-within {
+  border-color: color-mix(in srgb, var(--tg-neon) 42%, transparent) !important;
+  box-shadow: var(--tg-shadow-md), 0 0 0 1px color-mix(in srgb, var(--tg-neon) 18%, transparent), 0 0 34px -10px color-mix(in srgb, var(--tg-neon) 55%, transparent) !important;
+}
+
+/* --- Neon punktir chegara (NeonFrame) --- */
+@keyframes tg-dash-run { to { stroke-dashoffset: -48; } }
+@keyframes tg-neon-breathe { 0%, 100% { opacity: 0.35; } 50% { opacity: 0.8; } }
+.tg-neon-rect { fill: none; stroke: var(--tg-neon); stroke-width: 2; stroke-dasharray: 14 10; stroke-linecap: round; animation: tg-dash-run 1.4s linear infinite; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--tg-neon) 80%, transparent)); }
+.tg-neon-glow { fill: color-mix(in srgb, var(--tg-neon) 5%, transparent); stroke: var(--tg-neon); stroke-width: 6; opacity: 0.35; filter: blur(6px); animation: tg-neon-breathe 2.6s ease-in-out infinite; }
+.tg-neon-frame[data-active='true'] .tg-neon-rect { stroke: var(--tg-gold-hi); animation-duration: 0.6s; filter: drop-shadow(0 0 8px var(--tg-gold-hi)); }
+.tg-neon-frame[data-active='true'] .tg-neon-glow { stroke: var(--tg-gold-hi); opacity: 0.7; }
+
+/* --- Orbita kometasi (OrbitStreak) --- */
+@keyframes tg-orbit-run { from { stroke-dashoffset: var(--o, 0); } to { stroke-dashoffset: calc(var(--o, 0) - 100); } }
+.tg-orbit-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.tg-orbit-track { fill: none; stroke: color-mix(in srgb, var(--tg-neon) 16%, transparent); stroke-width: 1; }
+.tg-orbit-comet { fill: none; stroke-linecap: round; animation: tg-orbit-run var(--dur, 5.5s) linear infinite; }
+.tg-orbit-tail { stroke: var(--tg-neon); stroke-width: 1.6; opacity: 0.28; }
+.tg-orbit-mid { stroke: var(--tg-neon); stroke-width: 2.4; opacity: 0.7; }
+.tg-orbit-head { stroke: #e9fffc; stroke-width: 3.4; }
+[data-orbit='gold'] .tg-orbit-tail, [data-orbit='gold'] .tg-orbit-mid { stroke: var(--tg-gold-hi); }
+[data-orbit='gold'] .tg-orbit-head { stroke: #fff4d2; }
+[data-orbit='gold'] .tg-orbit-track { stroke: color-mix(in srgb, var(--tg-gold-hi) 16%, transparent); }
+.tg-orbit-glow { filter: drop-shadow(0 0 4px var(--tg-neon)); }
+[data-orbit='gold'] .tg-orbit-glow { filter: drop-shadow(0 0 5px var(--tg-gold-hi)); }
+[data-theme='light'] .tg-orbit-head { stroke: var(--tg-neon); }
+
+/* Tariflar: orbita faqat katta ekranda (telefonda kartalar ustma-ust turadi) */
+.tg-orbit-lg > .tg-orbit-svg { display: none; }
+@media (min-width: 1024px) { .tg-orbit-lg > .tg-orbit-svg { display: block; } }
+
+/* "Eng ommabop" — nur sochib turadi */
+@keyframes tg-badge-glow { 0%, 100% { box-shadow: 0 0 0 0 rgba(246, 200, 96, 0.0), 0 6px 18px -6px rgba(246, 200, 96, 0.6); } 50% { box-shadow: 0 0 18px 2px rgba(246, 200, 96, 0.45), 0 6px 18px -6px rgba(69, 225, 208, 0.6); } }
+.tg-badge-glow { animation: tg-badge-glow 2.8s ease-in-out infinite; }
+.tg-plan-popular { box-shadow: 0 0 0 1px rgba(246, 200, 96, 0.18), 0 26px 60px -30px rgba(246, 200, 96, 0.55); }
+
+/* --- Uchqunlar (Sparkles) --- */
+@keyframes tg-twinkle {
+  0%, 100% { opacity: 0; transform: scale(0.2) rotate(0deg); }
+  45%, 55% { opacity: 1; transform: scale(1) rotate(45deg); }
+}
+.tg-spark { position: absolute; width: var(--sz, 4px); height: var(--sz, 4px); border-radius: 9999px; background: radial-gradient(circle, #fff 0%, var(--tg-gold-hi) 45%, transparent 72%); opacity: 0; animation: tg-twinkle var(--dur, 2.4s) ease-in-out var(--del, 0s) infinite; }
+.tg-spark-star { border-radius: 0; width: calc(var(--sz, 4px) * 2.2); height: calc(var(--sz, 4px) * 2.2); background: radial-gradient(circle, #fff 0%, var(--tg-gold-hi) 55%); clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); }
+
+/* --- Ilova foni: chuqurroq aurora (videodagi kabi tepada teal, pastda oltin nur) --- */
+@keyframes tg-aurora-2 {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); opacity: 0.85; }
+  50% { transform: translate3d(3%, -4%, 0) scale(1.12); opacity: 1; }
+}
+.tg-aurora::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(30% 28% at 82% 8%, rgba(69, 225, 208, 0.1), transparent 70%),
+    radial-gradient(34% 30% at 12% 92%, rgba(246, 200, 96, 0.1), transparent 70%);
+  animation: tg-aurora-2 14s ease-in-out infinite;
+}
+.tg-vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(120% 90% at 50% 40%, transparent 55%, rgba(0, 0, 0, 0.45)); }
+[data-theme='light'] .tg-vignette { display: none; }
+
+/* --- Sarlavha: oltin gradient + yengil nur --- */
+.tg-grad-gold {
+  background: linear-gradient(95deg, #ffe7a6 0%, var(--tg-gold-hi) 40%, #e4a93b 70%, var(--tg-neon) 120%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+[data-theme='light'] .tg-grad-gold { background-image: linear-gradient(95deg, #9a6a12 0%, var(--tg-gold-hi) 45%, #1f857e 110%); }
+.tg-title-glow { animation: tg-title-glow 4.5s ease-in-out 1.6s infinite; }
+
+/* --- BrandMark: videodagidek kuchliroq neon halqa (faqat hero) --- */
+.tg-brand-hero-glow { position: absolute; inset: -30%; border-radius: 9999px; background: conic-gradient(from 0deg, rgba(69, 225, 208, 0.0), rgba(69, 225, 208, 0.55), rgba(246, 200, 96, 0.55), rgba(69, 225, 208, 0.0)); filter: blur(18px); opacity: 0.55; animation: tg-spin 7s linear infinite; }
+[data-theme='light'] .tg-brand-hero-glow { opacity: 0.3; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tg-in, .tg-in-3d, .tg-in-left, .tg-zoom, .tg-float, .tg-title-glow, .tg-upload-bob, .tg-badge-glow, .tg-cta::before, .tg-cta > .tg-cta-shine::after,
+  .tg-neon-rect, .tg-neon-glow, .tg-orbit-comet, .tg-spark, .tg-aurora::after, .tg-brand-hero-glow {
+    animation: none !important;
+  }
+  .tg-tw-c { visibility: visible !important; animation: none !important; }
+  .tg-tw-caret::after, .tg-tw-last::after { display: none !important; }
+  .tg-js [data-reveal] { opacity: 1 !important; transform: none !important; filter: none !important; transition: none !important; animation: none !important; }
+  .tg-tilt { transform: none !important; }
+  .tg-orbit-comet { stroke-dasharray: none !important; opacity: 0.25; }
+  .tg-spark { opacity: 0.6; }
 }

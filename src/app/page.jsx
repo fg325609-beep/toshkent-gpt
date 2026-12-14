@@ -371,6 +371,11 @@ function ToshkentGPT({ user }) {
   // aylantirish sahifani titratardi).
   const messageCount = session.messages.length;
   useEffect(() => {
+    // v2.8.0: telefonda yangi savol yuborilganda pastga tushmaymiz — ChatMessages
+    // savolni ekran tepasiga chiqaradi va javob yozilayotganda ekran qimirlamaydi.
+    const msgs = sessionRef.current.messages || [];
+    const lastUser = [...msgs].reverse().find((m) => m.role === 'user');
+    if (window.matchMedia('(max-width: 767px)').matches && lastUser && Date.now() - Date.parse(lastUser.time || 0) < 20000) return;
     scrollAnchorRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messageCount]);
  
@@ -1641,6 +1646,7 @@ function ToshkentGPT({ user }) {
  
       {isStart ? (
         <StartScreen
+          paused={showSplash}
           hero={hero}
           firstName={profile?.ism}
           onCommandPick={handleCommandPick}

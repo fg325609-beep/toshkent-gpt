@@ -3,21 +3,43 @@
 import { useState } from 'react';
 import { signIn } from 'next-auth/react';
 import Link from 'next/link';
+import { Mail, Lock, User, ArrowLeft, Loader2 } from 'lucide-react';
 import { GoogleGlyph } from './icons/BrandIcons';
-import GirihPattern from './GirihPattern';
 import BrandMark from './BrandMark';
+import TypeText from './fx/TypeText';
+import Constellation from './fx/Constellation';
+import { Icon3D, OrbitStreak } from './fx/effects';
 
-const CAPABILITIES = ['Suhbatlashadi', 'Rasm chizadi', 'Kod yozadi', 'Video va hujjat oʻqiydi', 'Podkastdan klip kesadi', 'Ovozda gapiradi'];
+// Logotip atrofida "suzib" yuradigan imkoniyatlar (3D ikonkalar) —
+// kompyuterda logotip atrofida, telefonda pastda ro'yxat bo'lib turadi.
+const CAPABILITIES = [
+  { icon: 'suhbat', label: 'Suhbatlashadi' },
+  { icon: 'rasm', label: 'Rasm chizadi' },
+  { icon: 'kod', label: 'Kod yozadi' },
+  { icon: 'video', label: 'Video va hujjat oʻqiydi' },
+  { icon: 'klip', label: 'Podkastdan klip kesadi' },
+  { icon: 'ovoz', label: 'Ovozda gapiradi' },
+];
+
+// Logotip atrofidagi joylashuv (kompyuter): burchak (°) va masofa (%).
+const ORBIT_SPOTS = [
+  { a: -160, r: 50, s: 60 },
+  { a: -100, r: 52, s: 56 },
+  { a: -40, r: 50, s: 64 },
+  { a: 18, r: 52, s: 58 },
+  { a: 145, r: 50, s: 62 },
+  { a: 200, r: 52, s: 56 },
+];
 
 // ============================================================
-// Kirish ekrani — foydalanuvchi hali tasdiqlanmagan bo'lsa shu ko'rinadi.
-// Ikki usul bor: Google bilan bir bosishda kirish, yoki pastdagi "Email
-// bilan kirish" havolasi orqali ochiladigan ism+email+parol formasi
-// (ro'yxatdan o'tish / kirish). Ikkisi ham bir xil email bo'yicha hisobga
-// ega bo'ladi (tg:profile:<email>), shuning uchun bitta email bilan
-// avval Google, keyin parol orqali kirish ham, aksincha ham ishlaydi.
-// Bu SAYTNING BIRINCHI TAASSUROTI, shuning uchun logo/sarlavhadan tashqari
-// nima qila olishini ham qisqacha ko'rsatib qo'yamiz.
+// Kirish ekrani (v2.8.0 — yangi dizayn, namuna videoga qarab).
+// Foydalanuvchi hali tasdiqlanmagan bo'lsa shu ko'rinadi.
+//
+// Ikki usul bor: Google bilan bir bosishda kirish, yoki "Email bilan kirish"
+// orqali ochiladigan ism+email+parol formasi (ro'yxatdan o'tish / kirish).
+// Ikkisi ham bir xil email bo'yicha bitta hisobga ega bo'ladi.
+// Bu SAYTNING BIRINCHI TAASSUROTI: harakatlanuvchi yulduzlar turkumi foni,
+// neon orbitali logotip, harfma-harf yoziladigan sarlavha va 3D ikonkalar.
 // ============================================================
 export default function SignInScreen() {
   // 'closed' — faqat Google tugmasi va "Email bilan kirish" havolasi
@@ -28,6 +50,7 @@ export default function SignInScreen() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
 
   const isEmailOpen = mode === 'login' || mode === 'signup';
 
@@ -87,140 +110,191 @@ export default function SignInScreen() {
   }
 
   return (
-    <div className="relative flex h-dvh flex-col items-center justify-center overflow-hidden bg-[var(--tg-bg)] px-6 text-center">
-      <div className="tg-aurora" />
-      <GirihPattern />
-      <div className="tg-pop-in relative z-10 flex w-full flex-col items-center overflow-y-auto py-6">
-        <div className="tg-splash-logo relative mb-1">
-          <BrandMark size={104} variant="hero" />
-        </div>
-        <h1
-          className="mt-5 text-2xl font-extrabold tracking-tight text-[var(--tg-text-1)]"
-          style={{
-            fontFamily: 'var(--font-display)',
-            backgroundImage: 'linear-gradient(90deg, var(--tg-logo-grad-start), var(--tg-logo-grad-end))',
-            WebkitBackgroundClip: 'text',
-            WebkitTextFillColor: 'transparent',
-          }}
-        >
-          ToshkentGPT&apos;ga xush kelibsiz
-        </h1>
-        <p className="mt-2 max-w-xs text-sm text-[var(--tg-text-3)]">
-          Koʻcha tilida gaplashadigan, ishingga yordam beradigan sunʼiy intellekt yordamchi.
-        </p>
+    <div className="relative flex min-h-dvh flex-col overflow-x-hidden bg-[var(--tg-bg)] text-[var(--tg-text-1)]">
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
+        <div className="tg-aurora" />
+        <Constellation density={0.9} />
+        <div className="tg-vignette" />
+      </div>
 
-        <div className="mt-5 flex max-w-xs flex-wrap items-center justify-center gap-x-2 gap-y-1.5">
-          {CAPABILITIES.map((item, i) => (
-            <span key={item} className="flex items-center gap-2">
-              <span className="text-xs font-medium text-[var(--tg-text-2)]">{item}</span>
-              {i < CAPABILITIES.length - 1 && <span className="h-1 w-1 rounded-full bg-[var(--tg-border-strong)]" />}
-            </span>
-          ))}
-        </div>
+      <div className="relative z-10 mx-auto grid w-full max-w-6xl flex-1 items-center gap-8 px-5 py-8 lg:grid-cols-[1.1fr_0.9fr] lg:gap-14 lg:px-10">
+        {/* ---------- Chap: brend va imkoniyatlar ---------- */}
+        <section className="flex flex-col items-center text-center lg:items-start lg:text-left">
+          {/* Logotip + orbitadagi 3D ikonkalar (kompyuterda) */}
+          <div className="relative mb-6 flex h-[150px] w-[150px] items-center justify-center lg:mb-12 lg:ml-[130px] lg:h-[230px] lg:w-[230px]">
+            <OrbitStreak className="tg-zoom flex h-full w-full items-center justify-center" rx={49} ry={22} tilt={-16} duration={6}>
+              <div className="flex h-[150px] w-[150px] items-center justify-center lg:h-[230px] lg:w-[230px]">
+                <BrandMark size={108} variant="hero" />
+              </div>
+            </OrbitStreak>
+            {CAPABILITIES.map((c, i) => {
+              const spot = ORBIT_SPOTS[i];
+              const rad = (spot.a * Math.PI) / 180;
+              return (
+                <span
+                  key={c.icon}
+                  className="tg-zoom pointer-events-none absolute hidden lg:block"
+                  style={{
+                    left: `calc(50% + ${(Math.cos(rad) * spot.r * 1.9).toFixed(1)}% - ${spot.s / 2}px)`,
+                    top: `calc(50% + ${(Math.sin(rad) * spot.r * 1.15).toFixed(1)}% - ${spot.s / 2}px)`,
+                    '--d': `${500 + i * 110}ms`,
+                  }}
+                >
+                  <Icon3D name={c.icon} size={spot.s} float glow={i % 2 ? 'teal' : 'gold'} alt="" priority />
+                </span>
+              );
+            })}
+          </div>
 
-        <button
-          onClick={() => signIn('google')}
-          className="mt-8 flex items-center gap-3 rounded-full bg-white px-6 py-3 text-sm font-semibold text-gray-900 shadow-lg transition hover:scale-[1.03] hover:bg-gray-100 active:scale-[0.98]"
-        >
-          <GoogleGlyph />
-          Google bilan kirish
-        </button>
+          <h1 className="text-[32px] font-extrabold leading-[1.1] tracking-tight sm:text-[42px] lg:text-[52px]" style={{ fontFamily: 'var(--font-display)' }}>
+            <TypeText segments={[{ text: 'ToshkentGPT’ga ' }, { text: 'xush kelibsiz', className: 'tg-grad-gold' }]} delay={350} speed={45} />
+          </h1>
+          <p className="tg-in mt-3 max-w-md text-[15px] leading-relaxed text-[var(--tg-text-2)]" style={{ '--d': '700ms' }}>
+            Koʻcha tilida gaplashadigan, ishingga yordam beradigan sunʼiy intellekt yordamchi.
+          </p>
 
-        {!isEmailOpen && (
-          <>
-            <div className="mt-4 flex w-full max-w-[280px] items-center gap-3 text-[11px] text-[var(--tg-text-4)]">
-              <span className="h-px flex-1 bg-[var(--tg-border)]" />
-              yoki
-              <span className="h-px flex-1 bg-[var(--tg-border)]" />
-            </div>
-            <button
-              onClick={() => openEmailForm('login')}
-              className="mt-4 text-sm font-semibold text-[var(--tg-text-2)] underline decoration-[var(--tg-border-strong)] underline-offset-4 transition hover:text-[var(--tg-text-1)]"
-            >
-              Email bilan kirish
-            </button>
-          </>
-        )}
-
-        {isEmailOpen && (
-          <form onSubmit={handleSubmit} className="mt-5 w-full max-w-[280px] text-left">
-            <div className="tg-seg mb-3">
-              <button
-                type="button"
-                aria-pressed={mode === 'login'}
-                onClick={() => openEmailForm('login')}
+          {/* Imkoniyatlar — telefonda ikonka bilan ro'yxat */}
+          <ul className="mt-6 grid w-full max-w-md grid-cols-2 gap-2 sm:grid-cols-3 lg:hidden">
+            {CAPABILITIES.map((c, i) => (
+              <li
+                key={c.icon}
+                className="tg-glass-card tg-in flex items-center gap-2 rounded-2xl px-2.5 py-2 text-left text-[12px] font-medium text-[var(--tg-text-2)]"
+                style={{ '--d': `${800 + i * 70}ms` }}
               >
-                Kirish
-              </button>
-              <button
-                type="button"
-                aria-pressed={mode === 'signup'}
-                onClick={() => openEmailForm('signup')}
-              >
-                Ro&apos;yxatdan o&apos;tish
-              </button>
-            </div>
+                <Icon3D name={c.icon} size={28} glow={false} alt="" priority />
+                <span className="leading-tight">{c.label}</span>
+              </li>
+            ))}
+          </ul>
+          <ul className="mt-7 hidden flex-wrap gap-x-3 gap-y-2 lg:flex">
+            {CAPABILITIES.map((c, i) => (
+              <li key={c.icon} className="tg-in flex items-center gap-2 text-[13px] font-medium text-[var(--tg-text-2)]" style={{ '--d': `${900 + i * 70}ms` }}>
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--tg-neon)] shadow-[0_0_8px_var(--tg-neon)]" />
+                {c.label}
+              </li>
+            ))}
+          </ul>
+        </section>
 
-            <div className="flex flex-col gap-2">
-              {mode === 'signup' && (
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Ismingiz"
-                  autoComplete="name"
-                  className="tg-input"
-                />
+        {/* ---------- O'ng: kirish kartasi ---------- */}
+        <section className="tg-in-3d mx-auto w-full max-w-[400px]" style={{ '--d': '450ms' }}>
+          <div className="tg-glass-card overflow-hidden p-6 sm:p-7">
+            <div className="pointer-events-none absolute -right-16 -top-16 h-44 w-44 rounded-full bg-[rgba(69,225,208,0.14)] blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-16 -left-12 h-44 w-44 rounded-full bg-[rgba(246,200,96,0.14)] blur-3xl" />
+
+            <div className="relative">
+              <p className="text-[20px] font-bold tracking-tight">{isEmailOpen ? (mode === 'signup' ? 'Hisob ochish' : 'Email bilan kirish') : 'Hisobingizga kiring'}</p>
+              <p className="mt-1 text-[13px] text-[var(--tg-text-3)]">Bepul boshlash mumkin — karta shart emas</p>
+
+              {!isEmailOpen && (
+                <div className="mt-6 space-y-3">
+                  <button
+                    onClick={() => {
+                      setGoogleBusy(true);
+                      signIn('google');
+                    }}
+                    className="group relative flex h-12 w-full items-center justify-center gap-3 overflow-hidden rounded-full bg-white text-[14.5px] font-semibold text-gray-900 shadow-[0_10px_30px_-12px_rgba(255,255,255,0.5)] transition hover:-translate-y-0.5 hover:shadow-[0_14px_36px_-10px_rgba(69,225,208,0.55)] active:scale-[0.98]"
+                  >
+                    {googleBusy ? <Loader2 size={18} className="animate-spin" /> : <GoogleGlyph />}
+                    Google bilan kirish
+                  </button>
+
+                  <div className="flex items-center gap-3 py-1 text-[11px] text-[var(--tg-text-4)]">
+                    <span className="h-px flex-1 bg-[var(--tg-border)]" />
+                    yoki
+                    <span className="h-px flex-1 bg-[var(--tg-border)]" />
+                  </div>
+
+                  <button
+                    onClick={() => openEmailForm('login')}
+                    className="flex h-12 w-full items-center justify-center gap-2.5 rounded-full border border-[var(--tg-glass-brd)] bg-[var(--tg-hover)] text-[14px] font-semibold text-[var(--tg-text-1)] transition hover:border-[color-mix(in_srgb,var(--tg-neon)_50%,transparent)] hover:shadow-[0_0_22px_-8px_var(--tg-neon)]"
+                  >
+                    <Mail size={17} className="text-[var(--tg-neon)]" />
+                    Email bilan kirish
+                  </button>
+                </div>
               )}
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Email manzilingiz"
-                autoComplete="email"
-                className="tg-input"
-              />
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Parol"
-                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                className="tg-input"
-              />
+
+              {isEmailOpen && (
+                <form onSubmit={handleSubmit} className="tg-in mt-5 text-left" style={{ '--d': '0ms' }}>
+                  <div className="tg-seg mb-3">
+                    <button type="button" aria-pressed={mode === 'login'} onClick={() => openEmailForm('login')}>
+                      Kirish
+                    </button>
+                    <button type="button" aria-pressed={mode === 'signup'} onClick={() => openEmailForm('signup')}>
+                      Ro&apos;yxatdan o&apos;tish
+                    </button>
+                  </div>
+
+                  <div className="flex flex-col gap-2.5">
+                    {mode === 'signup' && (
+                      <label className="relative block">
+                        <User size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--tg-text-4)]" />
+                        <input
+                          type="text"
+                          value={name}
+                          onChange={(e) => setName(e.target.value)}
+                          placeholder="Ismingiz"
+                          autoComplete="name"
+                          className="tg-input pl-10"
+                        />
+                      </label>
+                    )}
+                    <label className="relative block">
+                      <Mail size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--tg-text-4)]" />
+                      <input
+                        type="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="Email manzilingiz"
+                        autoComplete="email"
+                        className="tg-input pl-10"
+                      />
+                    </label>
+                    <label className="relative block">
+                      <Lock size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--tg-text-4)]" />
+                      <input
+                        type="password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="Parol"
+                        autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                        className="tg-input pl-10"
+                      />
+                    </label>
+                  </div>
+
+                  {error && <p className="mt-2.5 text-xs font-medium text-[#F87171]">{error}</p>}
+
+                  <button type="submit" disabled={loading} className="tg-cta mt-4 h-12 w-full text-[14.5px]">
+                    <span className="tg-cta-shine" />
+                    {loading && <Loader2 size={17} className="relative animate-spin" />}
+                    <span className="relative">{loading ? 'Yuborilmoqda…' : mode === 'signup' ? "Ro'yxatdan o'tish" : 'Kirish'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setMode('closed')}
+                    className="mt-3 flex w-full items-center justify-center gap-1.5 text-center text-xs font-medium text-[var(--tg-text-3)] transition hover:text-[var(--tg-text-1)]"
+                  >
+                    <ArrowLeft size={13} />
+                    Google bilan kirishga qaytish
+                  </button>
+                </form>
+              )}
+
+              <div className="mt-6 flex items-center justify-center gap-3 text-[11px] text-[var(--tg-text-4)]">
+                <Link href="/maxfiylik-siyosati" className="underline underline-offset-2 hover:text-[var(--tg-text-2)]">
+                  Maxfiylik siyosati
+                </Link>
+                <span aria-hidden="true">·</span>
+                <Link href="/foydalanish-shartlari" className="underline underline-offset-2 hover:text-[var(--tg-text-2)]">
+                  Foydalanish shartlari
+                </Link>
+              </div>
             </div>
-
-            {error && <p className="mt-2 text-xs font-medium text-[#F87171]">{error}</p>}
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="mt-3 w-full rounded-full bg-[var(--tg-text-1)] px-6 py-3 text-sm font-semibold text-[var(--tg-bg)] shadow-lg transition hover:opacity-90 active:scale-[0.98] disabled:opacity-60"
-            >
-              {loading ? 'Yuborilmoqda…' : mode === 'signup' ? "Ro'yxatdan o'tish" : 'Kirish'}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setMode('closed')}
-              className="mt-3 w-full text-center text-xs font-medium text-[var(--tg-text-4)] underline-offset-4 hover:underline"
-            >
-              Google bilan kirishga qaytish
-            </button>
-          </form>
-        )}
-
-        {!isEmailOpen && <p className="mt-4 text-[11px] text-[var(--tg-text-4)]">Bepul boshlash mumkin — karta shart emas</p>}
-
-        <div className="mt-6 flex items-center gap-3 text-[10px] text-[var(--tg-text-4)]">
-          <Link href="/maxfiylik-siyosati" className="underline hover:text-[var(--tg-text-3)]">
-            Maxfiylik siyosati
-          </Link>
-          <span>·</span>
-          <Link href="/foydalanish-shartlari" className="underline hover:text-[var(--tg-text-3)]">
-            Foydalanish shartlari
-          </Link>
-        </div>
+          </div>
+        </section>
       </div>
     </div>
   );

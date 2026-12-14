@@ -19,6 +19,8 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { PageShell, PageHero, PageLoader, Section, Segmented, Callout, Badge, Button } from '@/components/ui/kit';
+import Waveform from '@/components/fx/Waveform';
+import { Sparkles as SparkleField } from '@/components/fx/effects';
 import { PaymentOptions } from '@/components/billing';
 import VoiceRecorder from '@/components/VoiceRecorder';
 import { showToast } from '@/lib/toast';
@@ -40,24 +42,35 @@ function b64ToUrl(b64, type = 'audio/mpeg') {
   return URL.createObjectURL(new Blob([bytes], { type }));
 }
 
-function VoiceOption({ voice, selected, playing, loading, onSelect, onPlay }) {
+// v2.8.0: ovoz kartasi — shisha, 3D bo'lib "turib keladi", tanlanganda neon nur.
+function VoiceOption({ voice, index = 0, selected, playing, loading, onSelect, onPlay }) {
   return (
     <div
-      className={`flex items-center gap-2 rounded-2xl border px-3 py-2.5 transition ${
-        selected ? 'border-[rgba(228,169,59,0.65)] bg-[rgba(228,169,59,0.08)]' : 'border-[var(--tg-border)] hover:bg-[var(--tg-hover)]'
+      className={`tg-glass-card tg-in-3d relative flex min-h-[118px] flex-col transition ${
+        selected
+          ? 'border-[color-mix(in_srgb,var(--tg-gold-hi)_70%,transparent)] shadow-[0_0_0_1px_color-mix(in_srgb,var(--tg-gold-hi)_35%,transparent),0_16px_40px_-16px_rgba(246,200,96,0.55)]'
+          : 'hover:border-[color-mix(in_srgb,var(--tg-neon)_45%,transparent)]'
       }`}
+      style={{ '--d': `${200 + index * 90}ms` }}
     >
-      <button type="button" onClick={onSelect} aria-pressed={selected} className="min-w-0 flex-1 text-left">
-        <span className="block text-[14px] font-semibold">{voice.id}</span>
-        <span className="block truncate text-[12px] text-[var(--tg-text-3)]">{voice.hint}</span>
+      <button type="button" onClick={onSelect} aria-pressed={selected} className="flex-1 rounded-[20px] px-3.5 pb-12 pt-3 text-left">
+        <span className="flex items-center gap-1.5 text-[15.5px] font-bold tracking-tight">
+          {voice.id}
+          {selected && <span className="h-1.5 w-1.5 rounded-full bg-[var(--tg-gold-hi)] shadow-[0_0_8px_var(--tg-gold-hi)]" />}
+        </span>
+        <span className="mt-0.5 line-clamp-2 block text-[11.5px] leading-snug text-[var(--tg-text-3)]">{voice.hint}</span>
       </button>
       <button
         type="button"
         onClick={onPlay}
         aria-label={`${voice.id} ovozini tinglash`}
-        className="tg-iconbtn flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl border border-[var(--tg-border)]"
+        className={`absolute bottom-2.5 right-2.5 flex h-9 w-9 items-center justify-center rounded-full transition ${
+          playing
+            ? 'bg-[var(--tg-neon)] text-[#04201d] shadow-[0_0_18px_-2px_var(--tg-neon)]'
+            : 'border border-[var(--tg-glass-brd)] text-[var(--tg-text-2)] hover:border-[color-mix(in_srgb,var(--tg-neon)_55%,transparent)] hover:text-[var(--tg-neon)]'
+        }`}
       >
-        {loading ? <Loader2 size={15} className="animate-spin" /> : playing ? <Pause size={15} /> : <Play size={15} />}
+        {loading ? <Loader2 size={15} className="animate-spin" /> : playing ? <Pause size={15} /> : <Play size={15} className="translate-x-[1px]" />}
       </button>
     </div>
   );
@@ -148,6 +161,7 @@ export default function OvozPage() {
   const [picked, setPicked] = useState({ female: 'Kore', male: 'Charon' });
   const [expressive, setExpressive] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [audioPlaying, setAudioPlaying] = useState(false);
   const [result, setResult] = useState(null); // { url, label }
   const [buyOpen, setBuyOpen] = useState(false);
   const [wizard, setWizard] = useState(false);
@@ -317,7 +331,7 @@ export default function OvozPage() {
   return (
     <PageShell title="Ovoz studiyasi" subtitle="Matnni jonli ovozga aylantirish" back="/" width="md">
       <PageHero
-        icon={AudioLines}
+        icon={AudioLines} icon3d="ovoz"
         tone="violet"
         title="Matn — jonli ovozda"
         text="Ayol yoki erkak ovozida, maʼnosiga qarab hissiyot bilan oʻqib beradi: quvonch, hayrat, gʻam, hazil. Oʻz ovozingizni klonlab, istalgan matnni oʻz ovozingizda eshitishingiz ham mumkin."
@@ -385,10 +399,11 @@ export default function OvozPage() {
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {voicesOf(mode).map((v) => (
+            <div className="grid grid-cols-2 gap-2.5 [perspective:1000px] sm:grid-cols-4">
+              {voicesOf(mode).map((v, i) => (
                 <VoiceOption
-                  key={v.id}
+                  key={`${mode}-${v.id}`}
+                  index={i}
                   voice={v}
                   selected={picked[mode] === v.id}
                   playing={sample.playing === v.id}
@@ -403,23 +418,36 @@ export default function OvozPage() {
       </Section>
 
       <div className="space-y-3">
-        <Button
-          icon={WandSparkles}
-          size="lg"
-          full
-          loading={busy}
-          disabled={busy || !text.trim() || (mode === 'clone' && (!hasClone || st.credits < 1))}
-          onClick={generate}
-          data-testid="tts-generate"
-        >
-          {busy ? 'Ovoz tayyorlanmoqda…' : mode === 'clone' ? 'Oʻz ovozimda oʻqish · 1 kredit' : 'Ovozga aylantirish'}
-        </Button>
+        {/* Nurli ovoz to'lqini — ovoz tayyorlanayotganda yoki eshitilayotganda "gapiradi" */}
+        <Waveform active={busy || audioPlaying || Boolean(sample.playing)} height={112} className="-mt-2" />
+        <div className="relative flex justify-center">
+          <SparkleField count={16} seed={3} className="-inset-x-2 -inset-y-4" />
+          <button
+            type="button"
+            disabled={busy || !text.trim() || (mode === 'clone' && (!hasClone || st.credits < 1))}
+            onClick={generate}
+            data-testid="tts-generate"
+            className="tg-cta w-full max-w-md"
+          >
+            <span className="tg-cta-shine" />
+            {busy ? <Loader2 size={18} className="relative animate-spin" /> : <WandSparkles size={18} className="relative" />}
+            <span className="relative">{busy ? 'Ovoz tayyorlanmoqda…' : mode === 'clone' ? 'Oʻz ovozimda oʻqish · 1 kredit' : 'Ovozga aylantirish'}</span>
+          </button>
+        </div>
         {result && (
           <div className="tg-panel tg-panel-accent space-y-3 p-4" data-testid="tts-result">
             <p className="flex items-center gap-2 text-[13.5px] font-semibold">
               <BadgeCheck size={16} className="text-[var(--tg-teal)]" /> Tayyor — {result.label}
             </p>
-            <audio controls autoPlay src={result.url} className="h-10 w-full" />
+            <audio
+              controls
+              autoPlay
+              src={result.url}
+              className="h-10 w-full"
+              onPlay={() => setAudioPlaying(true)}
+              onPause={() => setAudioPlaying(false)}
+              onEnded={() => setAudioPlaying(false)}
+            />
             <a href={result.url} download="toshkentgpt-ovoz.mp3" className="tg-btn tg-btn-secondary h-10 w-full text-[13.5px]">
               <Download size={15} />
               <span className="relative">MP3 yuklab olish</span>

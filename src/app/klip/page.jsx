@@ -21,6 +21,7 @@ import {
   Plus,
 } from 'lucide-react';
 import { PageShell, PageHero } from '@/components/ui/kit';
+import { NeonFrame } from '@/components/fx/effects';
 import { showToast } from '@/lib/toast';
 import { prepareAttachment } from '@/lib/upload';
 import { formatBytes, MAX_UPLOAD_BYTES } from '@/lib/upload-limits';
@@ -73,19 +74,11 @@ function Field({ label, hint, children }) {
   );
 }
 
+// v2.8.0: tanlanganda chapdan neon bilan to'ladigan "tabletka" (videodagidek).
 function Chip({ active, onClick, children, title }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={title}
-      className={`rounded-xl border px-3 py-2 text-xs font-medium transition ${
-        active
-          ? 'border-[var(--tg-teal)] bg-[var(--tg-teal)]/10 text-[var(--tg-teal)]'
-          : 'border-[var(--tg-border)] text-[var(--tg-text-2)] hover:bg-[var(--tg-hover)]'
-      }`}
-    >
-      {children}
+    <button type="button" onClick={onClick} title={title} aria-pressed={active ? 'true' : 'false'} className="tg-pill">
+      <span>{children}</span>
     </button>
   );
 }
@@ -286,9 +279,9 @@ export default function KlipPage() {
   const failed = jobState?.state === 'error';
 
   return (
-    <PageShell title="Podkast → klip" subtitle="Uzun videodan hookʼli, subtitrli, tayyor kliplar" back="/sozlamalar" width="md">
+    <PageShell title="Podkast → klip" subtitle="Uzun videodan hookʼli, subtitrli, tayyor kliplar" back="/sozlamalar" width="md" stars>
       <PageHero
-        icon={Scissors}
+        icon={Scissors} icon3d="klip"
         tone="teal"
         title="Podkastdan virusli kliplar"
         text="AI eng kuchli momentlarni topadi, kesadi, pauzalarni olib tashlaydi, yuzga qarab 9:16 kadrlaydi va soʻzma-soʻz subtitr qoʻyadi."
@@ -355,10 +348,11 @@ export default function KlipPage() {
                     setDragOver(false);
                     handleFile(e.dataTransfer.files?.[0]);
                   }}
-                  className={`mb-4 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed px-4 py-9 text-center transition ${
-                    dragOver ? 'border-[var(--tg-gold)] bg-[var(--tg-gold)]/5' : 'border-[var(--tg-border)] bg-[var(--tg-surface)] hover:border-[var(--tg-border-strong)]'
+                  className={`tg-dropzone-neon group relative mb-4 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-[20px] px-4 py-10 text-center transition ${
+                    dragOver ? 'bg-[var(--tg-gold)]/8' : 'bg-[var(--tg-glass)] hover:bg-[color-mix(in_srgb,var(--tg-neon)_6%,var(--tg-glass))]'
                   }`}
                 >
+                  <NeonFrame active={dragOver} radius={20} />
                   {uploadPct !== null ? (
                     <>
                       <Loader2 size={22} className="animate-spin text-[var(--tg-gold)]" />
@@ -369,10 +363,10 @@ export default function KlipPage() {
                     </>
                   ) : (
                     <>
-                      <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--tg-gold)]/12 text-[var(--tg-gold)]">
-                        <Upload size={20} />
+                      <span className="tg-upload-bob flex h-12 w-12 items-center justify-center rounded-2xl bg-[color-mix(in_srgb,var(--tg-neon)_14%,transparent)] text-[var(--tg-neon)] shadow-[0_0_24px_-6px_var(--tg-neon)]">
+                        <Upload size={22} />
                       </span>
-                      <p className="text-sm font-medium">Podkast video/audiosini tashlang yoki tanlang</p>
+                      <p className="text-sm font-semibold">Podkast video/audiosini tashlang yoki tanlang</p>
                       <p className="text-[11.5px] text-[var(--tg-text-4)]">MP4, MOV, MP3, M4A… — {(MAX_UPLOAD_BYTES / (1024 * 1024 * 1024)).toFixed(0)} GB gacha, necha soatlik boʻlsa ham</p>
                     </>
                   )}

@@ -22,6 +22,7 @@ import {
   MoreHorizontal,
   Sparkles,
   AudioLines,
+  Gift,
 } from 'lucide-react';
 import { formatTime } from '@/lib/format';
 import { APP_VERSION } from '@/lib/version';
@@ -39,12 +40,15 @@ import BrandMark, { BrandWordmark } from './BrandMark';
 // Avvalgi); har birini qadash (pin), qayta nomlash va o'chirish mumkin.
 // ============================================================
 
+// v2.8.0: "Taklif va shikoyat" ilgari /taklif (do'stlarni taklif qilish) sahifasini
+// ochardi — endi to'g'ri: shikoyat → /shikoyat, do'stlarni taklif qilish → /taklif.
 const NAV_LINKS = [
-  { href: '/klip', icon: Sparkles, label: 'Podkast → klip' },
-  { href: '/ovoz', icon: AudioLines, label: 'Ovoz studiyasi' },
+  { href: '/klip', icon: Sparkles, label: 'Podkast → klip', tone: 'text-[var(--tg-neon)]' },
+  { href: '/ovoz', icon: AudioLines, label: 'Ovoz studiyasi', tone: 'text-[#A78BFA]' },
   { href: '/tariflar', icon: CreditCard, label: 'Tariflar' },
+  { href: '/taklif', icon: Gift, label: 'Doʻstlarni taklif qilish', tone: 'text-[var(--tg-gold-hi)]' },
   { href: '/yordam', icon: HelpCircle, label: 'Yordam' },
-  { href: '/taklif', icon: MessageSquarePlus, label: 'Taklif va shikoyat' },
+  { href: '/shikoyat', icon: MessageSquarePlus, label: 'Taklif va shikoyat' },
   { href: '/sozlamalar', icon: Settings, label: 'Sozlamalar' },
 ];
 
@@ -379,16 +383,17 @@ export default function Sidebar({
             </Link>
           )}
 
-          {NAV_LINKS.map((item) => {
+          {NAV_LINKS.map((item, i) => {
             const Icon = item.icon;
             return (
               <Link
                 key={item.href}
                 href={item.href}
                 onClick={closeIfOverlay}
-                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs text-[var(--tg-text-2)] transition hover:bg-[var(--tg-hover)] hover:text-[var(--tg-text-1)]"
+                className="tg-navlink tg-in flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs text-[var(--tg-text-2)] transition hover:bg-[var(--tg-hover)] hover:text-[var(--tg-text-1)]"
+                style={{ '--d': `${120 + i * 45}ms` }}
               >
-                <Icon size={15} className={item.href === '/klip' ? 'text-[var(--tg-teal)]' : item.href === '/ovoz' ? 'text-[#9F94FF]' : ''} />
+                <Icon size={15} className={`transition-transform duration-300 ${item.tone || ''}`} />
                 {item.label}
               </Link>
             );

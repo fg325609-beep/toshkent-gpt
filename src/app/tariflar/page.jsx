@@ -8,6 +8,7 @@ import { PLANS, PLAN_ORDER } from '@/app/plans';
 import { showToast } from '@/lib/toast';
 import { PageShell, PageHero, PageLoader, Callout } from '@/components/ui/kit';
 import { PlanCard, PaymentOptions, OrderStatus } from '@/components/billing';
+import { OrbitStreak } from '@/components/fx/effects';
 
 // ============================================================
 // "Tariflar" (v2.5.0 — yangi dizayn + avtomatik to'lov).
@@ -116,15 +117,17 @@ export default function TariflarPage() {
   return (
     <PageShell title="Tariflar" subtitle="Oʻzingizga mos rejani tanlang" back="/" width="lg">
       <PageHero
-        icon={Crown}
+        icon={Crown} icon3d="max"
         title="Koʻproq imkoniyat, kamroq cheklov"
         text="Kuchliroq AI modeli, internetdan qidiruv, uzun javoblar va katta kunlik limit. Istalgan vaqt tarifni almashtirishingiz mumkin."
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {PLAN_ORDER.map((id) => (
+      <OrbitStreak className="tg-orbit-lg" rx={51} ry={46} tilt={-4} duration={7}>
+        <div className="grid grid-cols-1 gap-4 [perspective:1200px] sm:grid-cols-2 lg:grid-cols-4">
+        {PLAN_ORDER.map((id, i) => (
           <PlanCard
             key={id}
+            index={i}
             id={id}
             popular={id === 'max'}
             isCurrent={currentId === id}
@@ -134,7 +137,8 @@ export default function TariflarPage() {
             onOpenUpgrade={openUpgrade}
           />
         ))}
-      </div>
+        </div>
+      </OrbitStreak>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Callout icon={ShieldCheck} tone="teal" title="Xavfsiz toʻlov">

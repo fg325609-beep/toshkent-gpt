@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { ChevronDown, HelpCircle, Search, MessageSquare } from 'lucide-react';
 import { PageShell, PageHero, Callout, EmptyState } from '@/components/ui/kit';
+import { RevealBox } from '@/components/fx/reveal';
  
 // ============================================================
 // Yordam / FAQ — tez-tez so'raladigan savollar, "akkordeon" ko'rinishida.
@@ -98,9 +99,9 @@ const FAQ = [
   },
 ];
  
-function FaqItem({ item, isOpen, onToggle }) {
+function FaqItem({ item, isOpen, onToggle, index = 0 }) {
   return (
-    <div className="tg-row">
+    <RevealBox className="tg-row" reveal="rise" delay={Math.min(index, 8) * 45}>
       <button type="button" onClick={onToggle} aria-expanded={isOpen} className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left">
         <span className="text-[14.5px] font-medium text-[var(--tg-text-1)]">{item.q}</span>
         <ChevronDown size={16} className={`flex-shrink-0 text-[var(--tg-text-3)] transition-transform duration-300 ${isOpen ? 'rotate-180' : ''}`} />
@@ -110,7 +111,7 @@ function FaqItem({ item, isOpen, onToggle }) {
           <p className="px-4 pb-4 text-[13.5px] leading-relaxed text-[var(--tg-text-3)]">{item.a}</p>
         </div>
       </div>
-    </div>
+    </RevealBox>
   );
 }
 
@@ -123,7 +124,7 @@ export default function YordamPage() {
 
   return (
     <PageShell title="Yordam" subtitle="Koʻp soʻraladigan savollar" back="/sozlamalar">
-      <PageHero icon={HelpCircle} tone="violet" title="Qanday yordam bera olamiz?" text="Savolingizni qidiring yoki roʻyxatdan tanlang." />
+      <PageHero icon={HelpCircle} icon3d="yordam" tone="violet" title="Qanday yordam bera olamiz?" text="Savolingizni qidiring yoki roʻyxatdan tanlang." />
 
       <div className="relative">
         <Search size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--tg-text-4)]" />
@@ -142,11 +143,11 @@ export default function YordamPage() {
       {items.length ? (
         <div className="tg-group">
           {items.map((item, i) => (
-            <FaqItem key={item.q} item={item} isOpen={openIndex === i} onToggle={() => setOpenIndex(openIndex === i ? -1 : i)} />
+            <FaqItem key={item.q} item={item} index={i} isOpen={openIndex === i} onToggle={() => setOpenIndex(openIndex === i ? -1 : i)} />
           ))}
         </div>
       ) : (
-        <EmptyState icon={Search} title="Hech narsa topilmadi" text="Boshqa soʻz bilan qidirib koʻring yoki bizga toʻgʻridan-toʻgʻri yozing." />
+        <EmptyState icon={Search} icon3d="qidir" title="Hech narsa topilmadi" text="Boshqa soʻz bilan qidirib koʻring yoki bizga toʻgʻridan-toʻgʻri yozing." />
       )}
 
       <Callout icon={MessageSquare} tone="rose" title="Javob topilmadimi?">

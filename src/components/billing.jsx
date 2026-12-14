@@ -13,33 +13,43 @@
 // ============================================================
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Check, Copy, Sparkles, Zap, Crown, Flame, CreditCard, ChevronDown, ShieldCheck, Loader2, PartyPopper, XCircle, ImageUp, AudioLines, Star, Send } from 'lucide-react';
+import { Check, Copy, Sparkles, Zap, Crown, Flame, CreditCard, ChevronDown, ShieldCheck, Loader2, PartyPopper, XCircle, ImageUp, Star, Send } from 'lucide-react';
 import { PLANS, PAYMENT_CARD } from '@/app/plans';
 import { showToast } from '@/lib/toast';
 import BrandMark from '@/components/BrandMark';
 import { imageToJpegDataUrl } from '@/lib/media-prep';
+import { Icon3D } from '@/components/fx/effects';
+import { useReveal } from '@/components/fx/reveal';
 import { starsFor } from '@/lib/stars-price';
 
 export const TIER_ICON = { lite: Sparkles, pro: Zap, max: Crown, promax: Flame };
-const TIER_TONE = { lite: 'slate', pro: 'teal', max: 'violet', promax: 'gold' };
 
-export function PlanCard({ id, isCurrent, isFreeTier, trialStarting, onStartTrial, onOpenUpgrade, popular }) {
+// v2.8.0: tarif kartasi — 3D ikonka, 3D bo'lib "turib keladi", mashhur tarif nurlanadi.
+const TIER_3D = { lite: 'lite', pro: 'pro', max: 'max', promax: 'promax' };
+const TIER_GLOW = { lite: 'teal', pro: 'teal', max: 'violet', promax: 'gold' };
+
+export function PlanCard({ id, isCurrent, isFreeTier, trialStarting, onStartTrial, onOpenUpgrade, popular, index = 0 }) {
   const plan = PLANS[id];
-  const TierIcon = TIER_ICON[id];
+  const [revealRef, shown] = useReveal();
 
   return (
     <div
-      className={`tg-panel tg-panel-interactive relative flex flex-col p-5 ${isCurrent || popular ? 'tg-panel-accent' : ''}`}
+      // Ekranga kirganda kartalar birin-ketin "ag'darilib" chiqadi (AOS flip-up uslubi).
+      ref={revealRef}
+      data-reveal="flip-up"
+      data-shown={shown ? '' : undefined}
+      className={`tg-panel tg-panel-interactive relative flex flex-col p-5 ${isCurrent || popular ? 'tg-panel-accent' : ''} ${
+        popular && !isCurrent ? 'tg-plan-popular' : ''
+      }`}
+      style={{ '--rd': `${120 + index * 110}ms` }}
     >
       {popular && !isCurrent && (
-        <span className="absolute -top-2.5 right-4 rounded-full bg-[linear-gradient(120deg,#E4A93B,#2F9E96)] px-2.5 py-0.5 text-[10.5px] font-bold text-[#0D0F14] shadow-[var(--tg-shadow-md)]">
+        <span className="tg-badge-glow absolute -top-2.5 right-4 rounded-full bg-[linear-gradient(120deg,#F6C860,#E4A93B_45%,#45C9BB)] px-2.5 py-0.5 text-[10.5px] font-bold text-[#0D0F14]">
           Eng ommabop
         </span>
       )}
       <div className="flex items-center gap-3">
-        <span className={`tg-chip tg-chip-${TIER_TONE[id] || 'gold'} h-10 w-10 rounded-xl`}>
-          <TierIcon size={19} />
-        </span>
+        <Icon3D name={TIER_3D[id] || 'yulduz'} size={44} glow={TIER_GLOW[id] || 'gold'} priority />
         <div className="min-w-0">
           <p className="text-[16px] font-bold leading-tight">{plan.name}</p>
           <p className="truncate text-[12px] text-[var(--tg-text-3)]">{plan.tagline}</p>
@@ -472,7 +482,6 @@ export function PaymentOptions({ planId, product, pack, onBack, onApproved }) {
   const successText = isVoice ? `${pack?.credits || 10} ta klon ovoz hisobingizga qoʻshildi.` : `${plan.name} tarifi yoqildi — 1 oy davomida foydalaning.`;
   const title = isVoice ? 'Ovoz klonlash paketi' : plan.name;
   const subtitle = isVoice ? `${pack?.credits || 10} ta klon ovozli audio · muddatsiz` : '1 oylik obuna';
-  const Icon = isVoice ? AudioLines : TIER_ICON[planId] || Sparkles;
 
   async function pay(provider) {
     setBusy(provider);
@@ -495,9 +504,7 @@ export function PaymentOptions({ planId, product, pack, onBack, onApproved }) {
     <div className="space-y-4">
       <div className="tg-panel tg-panel-accent flex items-center justify-between gap-3 p-4">
         <div className="flex items-center gap-3">
-          <span className={`tg-chip tg-chip-${isVoice ? 'violet' : TIER_TONE[planId] || 'gold'} h-10 w-10 rounded-xl`}>
-            <Icon size={19} />
-          </span>
+          <Icon3D name={isVoice ? 'ovoz' : TIER_3D[planId] || 'yulduz'} size={46} glow={isVoice ? 'violet' : TIER_GLOW[planId] || 'gold'} priority />
           <div>
             <p className="text-[15px] font-bold">{title}</p>
             <p className="text-[12px] text-[var(--tg-text-3)]">{subtitle}</p>

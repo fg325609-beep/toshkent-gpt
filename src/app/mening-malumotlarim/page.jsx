@@ -119,7 +119,7 @@ export default function MeningMalumotlarimPage() {
   return (
     <PageShell title="Men haqimda nima bilasan?" subtitle="Maʼlumotlaringiz ustidan toʻliq nazorat" back="/sozlamalar">
       <PageHero
-        icon={BrainCircuit}
+        icon={BrainCircuit} icon3d="miya"
         tone="violet"
         title="AI xotirasi"
         text="Suhbat davomida aytgan baʼzi narsalaringizni (ism, qiziqishlar) eslab qolaman — har safar qaytadan tanishmaslik uchun. Xohlagan vaqt oʻchirasiz."
@@ -128,7 +128,7 @@ export default function MeningMalumotlarimPage() {
       {loading && <InlineLoader />}
 
       {!loading && entries.length === 0 && (
-        <EmptyState icon={Sparkles} title="Hozircha hech narsa bilmayman" text="Suhbatlashgan sari oʻrganib boraman 🙂" />
+        <EmptyState icon={Sparkles} icon3d="miya" title="Hozircha hech narsa bilmayman" text="Suhbatlashgan sari oʻrganib boraman 🙂" />
       )}
 
       {!loading && entries.length > 0 && (

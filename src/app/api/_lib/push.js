@@ -1,4 +1,5 @@
 import { getRedis } from './redis';
+import { VAPID_SUBJECT } from '@/lib/site';
  
 // ============================================================
 // Push-bildirishnoma obunalarini saqlash. Har bir foydalanuvchi (email
@@ -78,7 +79,7 @@ export async function sendPushToUser(email, { title = 'ToshkentGPT', body, url =
   let sent = 0;
   try {
     const { default: webpush } = await import('web-push');
-    webpush.setVapidDetails('mailto:admin@toshkent-gpt.vercel.app', vapidPublic, vapidPrivate);
+    webpush.setVapidDetails(VAPID_SUBJECT, vapidPublic, vapidPrivate);
     const subs = await getUserSubscriptions(email);
     for (const sub of subs) {
       try {

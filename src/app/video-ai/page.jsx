@@ -5,6 +5,7 @@ import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { Sparkles, Download, X, Wand2, ImagePlus, Crown } from 'lucide-react';
 import { PageShell, PageHero, Card, Button, Field, Segmented, Badge } from '@/components/ui/kit';
+import { NeonFrame } from '@/components/fx/effects';
 import { fileToDataUrl } from '@/lib/files';
 import { showToast } from '@/lib/toast';
  
@@ -109,8 +110,8 @@ export default function VideoAiPage() {
   if (status !== 'authenticated') return null;
  
   return (
-    <PageShell title="AI video" subtitle="Suratni jonlantirish" back="/sozlamalar" width="sm">
-      <PageHero icon={Wand2} tone="rose" title="Suratni jonlantiring" text="Suratni yuklang va qanday harakat boʻlishini yozing — AI uni qisqa videoga aylantiradi.">
+    <PageShell title="AI video" subtitle="Suratni jonlantirish" back="/sozlamalar" width="sm" stars>
+      <PageHero icon={Wand2} icon3d="video-ai" tone="rose" title="Suratni jonlantiring" text="Suratni yuklang va qanday harakat boʻlishini yozing — AI uni qisqa videoga aylantiradi.">
         <div className="mt-2 flex items-center gap-2">
           <Badge tone="gold">
             <Crown size={11} /> Max va Pro Max
@@ -131,8 +132,9 @@ export default function VideoAiPage() {
             </button>
           </div>
         ) : (
-          <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--tg-border-strong)] bg-[var(--tg-hover)] px-4 py-10 text-center transition hover:border-[var(--tg-gold)]">
-            <span className="tg-chip tg-chip-rose h-12 w-12 rounded-2xl">
+          <label className="relative flex cursor-pointer flex-col items-center justify-center gap-2 rounded-[20px] bg-[var(--tg-glass)] px-4 py-10 text-center transition hover:bg-[color-mix(in_srgb,var(--tg-neon)_6%,var(--tg-glass))]">
+            <NeonFrame radius={20} />
+            <span className="tg-upload-bob flex h-12 w-12 items-center justify-center rounded-2xl bg-[color-mix(in_srgb,var(--tg-neon)_14%,transparent)] text-[var(--tg-neon)] shadow-[0_0_24px_-6px_var(--tg-neon)]">
               <ImagePlus size={22} />
             </span>
             <span className="text-[14px] font-medium">Suratni tanlang</span>
