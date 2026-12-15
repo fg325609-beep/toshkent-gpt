@@ -14,7 +14,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Check, Copy, Sparkles, Zap, Crown, Flame, CreditCard, ChevronDown, ShieldCheck, Loader2, PartyPopper, XCircle, ImageUp, Star, Send } from 'lucide-react';
-import { PLANS, PAYMENT_CARD } from '@/app/plans';
+import { PLANS, PAYMENT_CARD, purchaseCheck } from '@/app/plans';
 import { showToast } from '@/lib/toast';
 import BrandMark from '@/components/BrandMark';
 import { imageToJpegDataUrl } from '@/lib/media-prep';
@@ -28,9 +28,12 @@ export const TIER_ICON = { lite: Sparkles, pro: Zap, max: Crown, promax: Flame }
 const TIER_3D = { lite: 'lite', pro: 'pro', max: 'max', promax: 'promax' };
 const TIER_GLOW = { lite: 'teal', pro: 'teal', max: 'violet', promax: 'gold' };
 
-export function PlanCard({ id, isCurrent, isFreeTier, trialStarting, onStartTrial, onOpenUpgrade, popular, index = 0 }) {
+// v3.0.0: paid = { id, expiresAt } — hozir faol pullik tarif (/api/plan → paidPlan, expiresAt).
+// Yuqoriroq tarif → "o'tish" (eskisi o'chadi), xuddi shu → "uzaytirish", pastrog'i → to'silgan.
+export function PlanCard({ id, isCurrent, isFreeTier, trialStarting, onStartTrial, onOpenUpgrade, popular, index = 0, paid = null }) {
   const plan = PLANS[id];
   const [revealRef, shown] = useReveal();
+  const buy = plan.paid ? purchaseCheck(paid, id) : null;
 
   return (
     <div
@@ -81,14 +84,30 @@ export function PlanCard({ id, isCurrent, isFreeTier, trialStarting, onStartTria
 
       <div className="mt-5 space-y-2">
         {isCurrent ? (
-          <span className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--tg-hover-strong)] text-[13px] font-semibold text-[var(--tg-text-2)]">
-            <Check size={15} /> Joriy tarifingiz
+          <>
+            <span className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--tg-hover-strong)] text-[13px] font-semibold text-[var(--tg-text-2)]">
+              <Check size={15} /> Joriy tarifingiz
+            </span>
+            {buy?.action === 'renew' && (
+              <button type="button" onClick={() => onOpenUpgrade(id)} className="tg-btn tg-btn-ghost h-9 w-full text-[12.5px]" data-testid={`renew-${id}`}>
+                <span>+1 oyga uzaytirish</span>
+              </button>
+            )}
+          </>
+        ) : buy?.action === 'blocked' ? (
+          <span className="flex min-h-11 w-full items-center justify-center rounded-xl border border-dashed border-[var(--tg-border)] px-3 py-2 text-center text-[12px] leading-snug text-[var(--tg-text-3)]" data-testid={`blocked-${id}`}>
+            {PLANS[buy.from]?.name} faol ({buy.until} gacha) — keyin olish mumkin
           </span>
         ) : plan.paid ? (
           <>
             <button type="button" onClick={() => onOpenUpgrade(id)} className="tg-btn tg-btn-primary h-11 w-full text-[14px]">
-              <span className="relative">{plan.name} tarifini olish</span>
+              <span className="relative">{buy?.action === 'upgrade' ? `${plan.name}ga oʻtish` : `${plan.name} tarifini olish`}</span>
             </button>
+            {buy?.action === 'upgrade' && (
+              <p className="text-center text-[11.5px] leading-snug text-[var(--tg-text-3)]">
+                Hozirgi {PLANS[buy.from]?.name} oʻrniga beriladi — bugundan 1 oyga
+              </p>
+            )}
             {plan.trial && isFreeTier && (
               <button
                 type="button"

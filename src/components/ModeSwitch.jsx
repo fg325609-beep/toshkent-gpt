@@ -49,7 +49,7 @@ export default function ModeSwitch({ mode = 'chat', codeLocked = false, classNam
         className="tg-mode-btn"
         aria-current={isCode ? 'page' : undefined}
         onClick={isCode ? undefined : mark}
-        title={`Code — AI kod yozadi, kompyuteringiz uni ishga tushiradi: 3D animatsiyali video (MP4), oʻyin, sayt${codeLocked ? ' · Pro, Max, Pro Max tariflarida' : ''}`}
+        title={`Code — AI kod yozadi, kompyuteringiz uni ishga tushiradi: 3D animatsiyali video (MP4), oʻyin, sayt; kompyuter ilovasida — dastur, sozlama, fayllar va agentlar${codeLocked ? ' · Pro, Max, Ultra tariflarida' : ''}`}
       >
         <CodeXml size={15} strokeWidth={2.2} />
         <span>Code</span>

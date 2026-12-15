@@ -2,7 +2,7 @@
 // v2.6.0: Telegram Stars (⭐) bilan to'lov — avtomatik, admin tasdig'isiz.
 //
 // Narx o'zgarmaydi: ⭐ soni so'mdagi narxdan hisoblanadi (src/lib/stars-price.js,
-// kurs admin panelda). Sotiladi: Pro / Max / Pro Max (1 oy) va ovoz paketi.
+// kurs admin panelda). Sotiladi: Pro / Max / Ultra (1 oy) va ovoz paketi.
 //
 // Oqim:
 //  * Telegram botda: /tolov (yoki /holat, limit tugaganda) → ⭐ tugma →
@@ -18,7 +18,7 @@ import { getSettings } from './settings';
 import { resolveProduct } from './payments';
 import { newOrderId, insertOrder, getOrder, saveOrder, fulfillOrder } from './billing';
 import { addCredits, removeCredits } from './voice';
-import { revokePlanMonths, getUserState } from './user-plan';
+import { revokePlanMonths, getUserState, purchaseBlockReason } from './user-plan';
 import { recordEvent, maskEmail } from './stats';
 import { isUserBlocked } from './moderation';
 import { tgCall, sendTelegramText, answerCallbackQuery, notifyAdminText, getBotUsername } from './telegram';
@@ -114,6 +114,10 @@ export async function createStarsOrder({ email, name, key, tgUserId, via }) {
   if (!starsEnabled(s)) throw new StarsError('Telegram Stars bilan toʻlov hozircha oʻchirilgan.', 403);
   const p = await productFor(key, s);
   if (!p) throw new StarsError('Bunday mahsulot yoʻq.', 400);
+  if (p.kind === 'plan') {
+    const blocked = purchaseBlockReason(await getUserState(email), p.plan);
+    if (blocked) throw new StarsError(blocked, 409);
+  }
   const order = {
     id: newOrderId(),
     email: String(email).toLowerCase(),
@@ -279,6 +283,10 @@ export async function createWebStarsLink({ email, name, key }) {
   if (!starsEnabled(s)) throw new StarsError('Telegram Stars bilan toʻlov hozircha oʻchirilgan.', 403);
   const p = await productFor(key, s);
   if (!p) throw new StarsError('Bunday mahsulot yoʻq.', 400);
+  if (p.kind === 'plan') {
+    const blocked = purchaseBlockReason(await getUserState(email), p.plan);
+    if (blocked) throw new StarsError(blocked, 409);
+  }
   const bot = await getBotUsername();
   if (!bot) throw new StarsError('Telegram bot sozlanmagan.', 503);
   const e = String(email).toLowerCase();

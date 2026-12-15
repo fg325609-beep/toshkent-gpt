@@ -16,8 +16,8 @@ export const PLANS = {
   pro: {
     id: 'pro',
     name: 'Pro',
-    priceLabel: "20 000 so'm / oy",
-    priceAmount: 20000,
+    priceLabel: "100 000 so'm / oy",
+    priceAmount: 100000,
     tagline: 'Tezroq va sifatliroq javoblar',
     dailyLimit: 60, // TO'LANGAN Pro uchun kunlik limit
     modelEnv: 'GEMINI_MODEL_PRO',
@@ -27,13 +27,13 @@ export const PLANS = {
       cooldownHours: 3, // ...dan keyin, shuncha soatdan so'ng qayta ochiladi
     },
     featuresIntro: "Lite'dagi hammasi, plyus:",
-    features: [ 'Kuniga 60 xabargacha', 'Tezroq va sifatliroq javoblar', 'Code: 3D video va ilovalar (kuniga 15)', 'Bepul sinov: har 3 soatda 10 ta xabar' ],
+    features: [ 'Kuniga 60 xabargacha', 'Tezroq va sifatliroq javoblar', 'Code: 3D video, ilovalar va kompyuter yordamchisi (kuniga 15)', 'Bepul sinov: har 3 soatda 10 ta xabar' ],
   },
   max: {
     id: 'max',
     name: 'Max',
-    priceLabel: "50 000 so'm / oy",
-    priceAmount: 50000,
+    priceLabel: "150 000 so'm / oy",
+    priceAmount: 150000,
     tagline: 'Katta kunlik limit, kuchli model',
     dailyLimit: 200,
     modelEnv: 'GEMINI_MODEL_MAX',
@@ -42,10 +42,12 @@ export const PLANS = {
     features: [ 'Kuniga 200 xabargacha', 'Kuchliroq AI modeli', 'Code: kuniga 40 ta loyiha', 'Ustuvor javob tezligi' ],
   },
   promax: {
+    // v3.0.0: nomi "Pro Max" → "Ultra". Ichki id 'promax' o'zgarmaydi — mavjud
+    // obunachilar, to'lov tarixi va GEMINI_MODEL_PROMAX sozlamasi buzilmasin.
     id: 'promax',
-    name: 'Pro Max',
-    priceLabel: "80 000 so'm / oy",
-    priceAmount: 80000,
+    name: 'Ultra',
+    priceLabel: "200 000 so'm / oy",
+    priceAmount: 200000,
     tagline: 'Deyarli cheksiz, eng kuchli model',
     dailyLimit: 1000,
     modelEnv: 'GEMINI_MODEL_PROMAX',
@@ -56,6 +58,36 @@ export const PLANS = {
 };
 
 export const PLAN_ORDER = [ 'lite', 'pro', 'max', 'promax' ];
+
+/** Tarif darajasi: lite 0 < pro 1 < max 2 < promax (Ultra) 3. */
+export function planRank(id) {
+  const i = PLAN_ORDER.indexOf(id);
+  return i < 0 ? 0 : i;
+}
+
+/**
+ * v3.0.0: tarif sotib olish qoidasi (frontend ham, backend ham shu funksiyani ishlatadi).
+ * current = { id, expiresAt } — hozir FAOL pullik tarif (yo'q bo'lsa id: 'lite').
+ *  - faol pullik tarif yo'q              → 'new'     (bugundan 1 oy)
+ *  - xuddi shu tarif                     → 'renew'   (muddat ustiga +1 oy)
+ *  - yuqoriroq tarif                     → 'upgrade' (eski tarif o'chadi, yangisi bugundan 1 oy)
+ *  - pastroq tarif (yuqorisi faol turibdi) → 'blocked' (to'langan kunlar behuda ketmasin)
+ */
+export function purchaseCheck(current, targetId) {
+  const target = PLANS[targetId];
+  if (!target?.paid) return { action: 'blocked', reason: "Noto'g'ri tarif" };
+  const cur = current?.id && PLANS[current.id]?.paid && current.expiresAt && new Date(current.expiresAt).getTime() > Date.now() ? current.id : null;
+  if (!cur) return { action: 'new' };
+  if (cur === targetId) return { action: 'renew' };
+  if (planRank(targetId) > planRank(cur)) return { action: 'upgrade', from: cur };
+  const until = new Date(current.expiresAt).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Tashkent' });
+  return {
+    action: 'blocked',
+    from: cur,
+    until,
+    reason: `Sizda hozir ${PLANS[cur].name} tarifi faol (${until} gacha). Pastroq tarifni u tugagandan keyin olishingiz mumkin.`,
+  };
+}
 
 // To'lov qabul qilinadigan karta.
 export const PAYMENT_CARD = {

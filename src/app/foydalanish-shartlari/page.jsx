@@ -44,7 +44,7 @@ export default function FoydalanishShartlariPage() {
         <h2>4. Tariflar va toʻlov</h2>
         <ul>
           <li>Lite tarif bepul, kunlik xabar limiti bilan taqdim etiladi.</li>
-          <li>Pullik tariflar (Pro, Max, Pro Max) qoʻshimcha imkoniyatlar va yuqoriroq kunlik limit beradi; narxlar «Tariflar» sahifasida.</li>
+          <li>Pullik tariflar (Pro, Max, Ultra) qoʻshimcha imkoniyatlar va yuqoriroq kunlik limit beradi; narxlar «Tariflar» sahifasida.</li>
           <li>Toʻlov <strong>Payme</strong> yoki <strong>Click</strong> orqali onlayn (tarif toʻlovdan soʻng avtomatik yoqiladi) yoki kartaga oʻtkazma orqali (admin tasdiqlaydi) amalga oshiriladi.</li>
           <li>Obuna avtomatik yechilmaydi: tarif muddati (1 oy) tugagach, hisob Lite tarifga qaytadi.</li>
           <li>Tarif yoqilgandan soʻng xizmat koʻrsatilgan hisoblanadi; qaytarish masalalari boʻyicha <Link href="/shikoyat">biz bilan bogʻlaning</Link>.</li>

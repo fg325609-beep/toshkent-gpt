@@ -77,7 +77,7 @@ export const DEFAULT_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
 
 /**
  * Bitta javobning maksimal uzunligi (fikrlash tokenlari ham shunga kiradi).
- * v2.4 da 8192 edi — "Pro Max" yuqori fikrlashda uzun javob yarmida uzilib
+ * v2.4 da 8192 edi — "Ultra" yuqori fikrlashda uzun javob yarmida uzilib
  * qolardi. Gemini 3.x Flash 65 536 tagacha chiqarishga ruxsat beradi.
  */
 export const MAX_OUTPUT_TOKENS = Math.max(1024, Number(process.env.AI_MAX_OUTPUT_TOKENS || 65536));
@@ -478,7 +478,7 @@ export async function generateImageViaPollinations(prompt) {
   return { arrayBuffer, mimeType, base64: Buffer.from(arrayBuffer).toString('base64') };
 }
  
-/** Pullik, yuqori sifatli rasm yaratish (Gemini) — faqat Max/Pro Max uchun. */
+/** Pullik, yuqori sifatli rasm yaratish (Gemini) — faqat Max/Ultra uchun. */
 export async function generateImageViaGemini(ai, prompt) {
   const result = await ai.models.generateContent({ model: IMAGE_MODEL, contents: prompt });
   const parts = result?.candidates?.[0]?.content?.parts || [];

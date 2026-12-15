@@ -15,7 +15,23 @@ import { RevealBox } from '@/components/fx/reveal';
 const FAQ = [
   {
     q: 'Chat va Code — farqi nima?',
-    a: 'Chat — savol-javob, matn yozish, tarjima, rasm chizish va fayl tahlili; javobni server tayyorlaydi. Code — ogʻir ishlar uchun: AI kod yozadi, uni sizning kompyuteringiz (videokarta va protsessor) brauzer ichida ishga tushiradi. Shunday qilib 3D animatsiyali video (MP4, Reels/YouTube uchun), mini-oʻyin yoki sayt yaratasiz. Tepadagi «Chat | Code» tugmasi bilan almashtiriladi. Code — Pro, Max va Pro Max tariflarida.',
+    a: 'Chat — savol-javob, matn yozish, tarjima, rasm chizish va fayl tahlili; javobni server tayyorlaydi. Code — ogʻir ishlar uchun: AI kod yozadi, uni sizning kompyuteringiz (videokarta va protsessor) brauzer ichida ishga tushiradi. Shunday qilib 3D animatsiyali video (MP4, Reels/YouTube uchun), mini-oʻyin yoki sayt yaratasiz. Tepadagi «Chat | Code» tugmasi bilan almashtiriladi. Code — Pro, Max va Ultra tariflarida.',
+  },
+  {
+    q: 'ToshkentGPT kompyuter ilovasi nima qiladi?',
+    a: 'Kompyuter ilovasi (Windows, macOS, Linux — «Yuklab olish» sahifasida) Chat va Code’ni oʻz ichiga oladi va qoʻshimcha «Kompyuter» rejimini beradi: AI kompyuteringizni tekshiradi («nega sekin?»), ilovalarni ochadi, dastur oʻrnatadi, sozlamalarni oʻzgartiradi, fayllarni tartiblaydi, loyiha yaratib ishga tushiradi va jadval boʻyicha oʻzi ishlaydigan agentlar yasaydi. Code → «Kompyuter» ni tanlab, vazifani oddiy soʻz bilan yozasiz. Pro, Max va Ultra tariflarida.',
+  },
+  {
+    q: 'AI kompyuterimda oʻzboshimchalik qila oladimi?',
+    a: 'Yoʻq. Koʻrish (tizim maʼlumoti, papkalar roʻyxati) soʻramasdan boʻladi, lekin har bir oʻzgartiruvchi amal — buyruq, fayl yozish, ilova yoki sozlamani ochish, agent yaratish — oldidan kompyuteringizning oʻz oynasida aynan nima qilinishi koʻrsatiladi va «Ruxsat berasizmi?» deb soʻraladi. Standart tugma — «Rad etish». Diskni oʻchirish, antivirusni oʻchirish, parol/brauzer/Telegram maʼlumotlariga kirish kabi xavfli amallar umuman bloklangan. Barcha amallar «ToshkentGPT/logs/amallar.log» jurnaliga yoziladi.',
+  },
+  {
+    q: 'Agent nima va uni qanday oʻchiraman?',
+    a: 'Agent — kompyuteringizda jadval boʻyicha oʻzi ishlaydigan kichik dastur: masalan har kuni 21:00 da hujjatlarning zaxira nusxasini oladi yoki har soatda diskdagi boʻsh joyni tekshiradi. ToshkentGPT yopiq boʻlsa ham ishlaydi (Windows Task Scheduler, macOS launchd, Linux cron). Code → Kompyuter → «Agentlarim» boʻlimida har birini sinab koʻrish yoki bir bosishda oʻchirish mumkin.',
+  },
+  {
+    q: 'Telefonga ilova bormi?',
+    a: 'Android uchun Play Market versiyasi tayyorlanmoqda. Hozircha telefonda toshkentgpt.uz ni oching: Android’da Chrome → ⋮ → «Ilovani oʻrnatish», iPhone’da Safari → «Ulashish» → «Bosh ekranga». Ilova kabi alohida belgi bilan ochiladi. Kompyuter rejimi faqat kompyuter ilovasida ishlaydi.',
   },
   {
     q: 'Kunlik xabar limiti nima va u qachon yangilanadi?',
@@ -31,7 +47,7 @@ const FAQ = [
   },
   {
     q: 'O\'z ovozimni klonlasam bo\'ladimi?',
-    a: 'Ha — "Ovoz studiyasi" → "Mening ovozim". Avval paket olasiz (10 ta klon ovozli audio — 50 000 so\'m; Pro va Pro Max tariflariga kirmaydi), keyin ekrandagi matnni 15–30 soniya o\'qib yozasiz va bitta rozilik gapini aytasiz — bir daqiqada ovozingiz tayyor. So\'ng chatda "mening ovozimda o\'qib ber" yoki "/ovoz klon <matn>" deb yozing. Faqat o\'z ovozingizni klonlash mumkin; ovoz modelini istalgan vaqt o\'chirasiz.',
+    a: 'Ha — "Ovoz studiyasi" → "Mening ovozim". Avval paket olasiz (10 ta klon ovozli audio — 50 000 so\'m; Pro va Ultra tariflariga kirmaydi), keyin ekrandagi matnni 15–30 soniya o\'qib yozasiz va bitta rozilik gapini aytasiz — bir daqiqada ovozingiz tayyor. So\'ng chatda "mening ovozimda o\'qib ber" yoki "/ovoz klon <matn>" deb yozing. Faqat o\'z ovozingizni klonlash mumkin; ovoz modelini istalgan vaqt o\'chirasiz.',
   },
   {
     q: '/prezentatsiya buyrug\'i qanday ishlaydi?',
@@ -47,7 +63,7 @@ const FAQ = [
   },
   {
     q: 'Podkast → klip qanday ishlaydi?',
-    a: 'Chap paneldagi "Podkast → klip" (yoki Telegram\'da /klip <havola>) — uzun video yoki YouTube havolasini bering. AI eng kuchli momentlarni topadi, 2 daqiqagacha kesadi, pauzalarni olib tashlaydi, yuzga qarab 9:16 kadrlaydi, so\'zma-so\'z subtitr va sarlavha qo\'yadi. Max va Pro Max tariflarida.',
+    a: 'Chap paneldagi "Podkast → klip" (yoki Telegram\'da /klip <havola>) — uzun video yoki YouTube havolasini bering. AI eng kuchli momentlarni topadi, 2 daqiqagacha kesadi, pauzalarni olib tashlaydi, yuzga qarab 9:16 kadrlaydi, so\'zma-so\'z subtitr va sarlavha qo\'yadi. Max va Ultra tariflarida.',
   },
   {
     q: 'Bot internetdan o\'zi qidiradimi?',

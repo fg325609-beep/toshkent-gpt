@@ -69,7 +69,7 @@ const SAVOLLAR = [
   {
     savol: 'ToshkentGPT bepulmi?',
     javob:
-      "Ha, asosiy imkoniyatlari bepul. Kuchliroq modellar va rasm/video yaratish kabi qoʻshimcha funksiyalar uchun Pro, Max va Pro Max tariflari mavjud.",
+      "Ha, asosiy imkoniyatlari bepul. Kuchliroq modellar va rasm/video yaratish kabi qoʻshimcha funksiyalar uchun Pro, Max va Ultra tariflari mavjud.",
   },
   {
     savol: 'ToshkentGPTdan qanday foydalanaman?',

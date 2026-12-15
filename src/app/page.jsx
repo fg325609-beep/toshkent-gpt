@@ -1734,6 +1734,7 @@ function ToshkentGPT({ user }) {
         onClose={() => setPlansOpen(false)}
         view={plansView}
         currentPlanId={planInfo?.id}
+        paid={planInfo ? { id: planInfo.paidPlan, expiresAt: planInfo.expiresAt } : null}
         paymentPlanId={paymentPlanId}
         trialEndInfo={trialEndInfo}
         trialStarting={trialStarting}

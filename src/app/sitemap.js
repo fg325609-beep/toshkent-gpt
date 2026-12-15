@@ -7,6 +7,7 @@ const PAGES = [
   { path: '', priority: 1.0, changeFrequency: 'daily' },
   { path: '/toshkentgpt-nima', priority: 0.9, changeFrequency: 'monthly' },
   { path: '/code', priority: 0.8, changeFrequency: 'weekly' },
+  { path: '/yuklab-olish', priority: 0.8, changeFrequency: 'weekly' },
   { path: '/yordam', priority: 0.6, changeFrequency: 'monthly' },
   { path: '/maxfiylik-siyosati', priority: 0.3, changeFrequency: 'yearly' },
   { path: '/foydalanish-shartlari', priority: 0.3, changeFrequency: 'yearly' },

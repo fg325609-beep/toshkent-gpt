@@ -31,6 +31,7 @@ import {
   Crown,
   ChevronRight,
   CodeXml,
+  MonitorDown,
 } from 'lucide-react';
 import { useTheme } from '@/app/use-theme';
 import { showToast } from '@/lib/toast';
@@ -308,6 +309,7 @@ export default function SozlamalarPage() {
       {/* --- IJOD --- */}
       <Section title="Ijod studiyasi">
         <Row icon={CodeXml} tone="teal" label="Code — 3D video va oʻyinlar" hint="AI kod yozadi, kompyuteringiz render qiladi" href="/code" />
+        <Row icon={MonitorDown} tone="sky" label="Kompyuter ilovasi" hint="Windows, macOS, Linux — AI kompyuteringizda ishlaydi" href="/yuklab-olish" />
         <Row icon={Clapperboard} tone="gold" label="Podkast → klip" hint="Uzun videodan subtitrli qisqa kliplar" href="/klip" />
         <Row icon={Film} tone="violet" label="Rasmlardan video" href="/video" />
         <Row icon={Wand2} tone="rose" label="AI video" href="/video-ai" />

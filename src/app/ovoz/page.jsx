@@ -486,7 +486,7 @@ export default function OvozPage() {
                         ? `Yaratilgan: ${new Date(st.clone.createdAt).toLocaleDateString('uz-UZ')} · ${st.clone.uses || 0} marta ishlatildi. Har bir audio — 1 kredit.`
                         : st.clone?.stale
                           ? 'Server yangilangani uchun ovozingizni qayta yozib olish kerak (kredit ketmaydi).'
-                          : `Paket: ${st.pack.credits} ta klon ovozli audio — ${Number(st.pack.price).toLocaleString('ru-RU')} soʻm. Pro va Pro Max tariflariga kirmaydi.`}
+                          : `Paket: ${st.pack.credits} ta klon ovozli audio — ${Number(st.pack.price).toLocaleString('ru-RU')} soʻm. Pro va Ultra tariflariga kirmaydi.`}
                     </p>
                   </div>
                 </div>

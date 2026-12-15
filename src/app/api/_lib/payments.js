@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { getRedis } from './redis';
-import { setUserPlan } from './user-plan';
+import { setUserPlan, getUserState, purchaseBlockReason } from './user-plan';
+import { effectLine } from './billing';
 import { getSettings } from './settings';
 import { recordEvent } from './stats';
 import { addCredits } from './voice';
@@ -19,7 +20,7 @@ import { PLANS } from '../../plans';
 // KARTA + CHEK orqali to'lov (v2.6.0) — Telegram botdagi kabi oson:
 //
 //  1. Foydalanuvchi kartaga pul o'tkazadi va chek rasmini (skrinshot)
-//     yuklaydi — tarif (Pro / Max / Pro Max) yoki ovoz klonlash paketi.
+//     yuklaydi — tarif (Pro / Max / Ultra) yoki ovoz klonlash paketi.
 //  2. Chek admin Telegram chatiga ✅ Tasdiqlash / ❌ Rad etish tugmalari
 //     bilan keladi (TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID — ilgari ham
 //     to'lov xabarlari shu yerga kelardi). Bitta bosish — tamom.
@@ -89,8 +90,11 @@ function adminCaption(r) {
     `${what}`,
     `💰 ${som(r.amount)}`,
     r.hasReceipt ? '🧾 Chek — rasmda' : '🧾 Chek yuborilmagan',
+    r.warning ? `⚠️ ${r.warning}` : null,
     `🆔 ${r.id}`,
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 const buttons = (id) => [[
@@ -112,11 +116,15 @@ export async function createManualRequest({ email, name, plan, product, receipt 
   if (n > 6) throw Object.assign(new Error("Juda ko'p so'rov — 1 soatdan keyin qayta urinib ko'ring."), { status: 429 });
 
   const id = `${Date.now()}-${crypto.randomBytes(4).toString('hex').slice(0, 6)}`;
+  // v3.0.0: karta orqali pul allaqachon o'tkazilgan bo'lishi mumkin — to'smaymiz, lekin
+  // yuqoriroq tarif faol bo'lsa adminga ogohlantirish (tasdiqlanganda kunlarga aylanadi).
+  const blocked = item.kind === 'plan' ? purchaseBlockReason(await getUserState(e), item.plan) : null;
   const request = {
     id,
     email: e,
     name: name || null,
     ...item,
+    warning: blocked ? 'Foydalanuvchida yuqoriroq tarif faol — tasdiqlansa, unga mos kunlar qoʻshiladi' : null,
     status: 'pending',
     createdAt: new Date().toISOString(),
     hasReceipt: Boolean(rec),
@@ -185,8 +193,10 @@ export async function approveRequest(id, { months, by, via = 'admin' } = {}) {
       total = await addCredits(r.email, Number(r.credits) || 0);
     } else {
       const m = Math.max(1, Math.min(24, Math.round(Number(months) || r.months || 1)));
-      await setUserPlan(r.email, r.plan, m);
+      const effect = await setUserPlan(r.email, r.plan, m);
       r.months = m;
+      r.effect = effect?.action || null;
+      r.effectNote = effectLine(effect).trim() || null;
     }
     const next = { ...r, status: 'approved', approvedAt: new Date().toISOString(), approvedBy: by || null, approvedVia: via };
     await redis.set(reqKey(id), JSON.stringify(next), { ex: REQ_TTL });
@@ -256,7 +266,7 @@ export async function handlePaymentCallback(cq) {
       const r = res.request;
       const extra = r.kind === 'voice' ? `+${r.credits} ta ovoz${res.credits != null ? ` (jami: ${res.credits})` : ''}` : `${r.planName} — ${r.months || 1} oy`;
       await answerCallbackQuery(cq.id, res.already ? 'Allaqachon tasdiqlangan' : 'Tasdiqlandi ✅');
-      await finishButtonMessage(cq.message, `${original}\n\n✅ Tasdiqlandi: ${extra}\n${who} · ${tashkentTime()}`);
+      await finishButtonMessage(cq.message, `${original}\n\n✅ Tasdiqlandi: ${extra}${r.effectNote ? `\n${r.effectNote}` : ''}\n${who} · ${tashkentTime()}`);
       return true;
     }
     const res = await rejectRequest(id, { by: `telegram:${who}`, via: 'telegram' });

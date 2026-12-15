@@ -1258,3 +1258,36 @@ body {
 }
 .tg-code-hint:hover { border-color: rgba(69, 225, 208, 0.7); transform: translateY(-1px); box-shadow: 0 10px 30px -16px rgba(69, 225, 208, 0.7); }
 @media (prefers-reduced-motion: reduce) { .tg-render-bar, .tg-code-caret { animation: none; } }
+
+/* ============================================================
+   v3.0.0 — Yuklab olish sahifasi va Kompyuter yordamchisi
+   ============================================================ */
+.tg-dl-preview { padding-bottom: 34px; }
+.tg-dl-window {
+  border-radius: 20px; border: 1px solid var(--tg-glass-brd, var(--tg-border)); background: color-mix(in srgb, var(--tg-surface) 88%, transparent);
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 40px 90px -40px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(69, 225, 208, 0.06), 0 0 60px -30px rgba(69, 225, 208, 0.5);
+  overflow: hidden;
+}
+.tg-dl-dialog {
+  position: absolute; right: -10px; bottom: 0; width: min(300px, 84%); border-radius: 14px; padding: 14px;
+  background: #fbfbfc; color: #111; box-shadow: 0 30px 60px -18px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+@media (max-width: 640px) { .tg-dl-dialog { right: 8px; } }
+
+/* Kompyuter yordamchisi: amallar oqimi */
+.tg-act { border: 1px solid var(--tg-border); background: var(--tg-surface); border-radius: 16px; }
+.tg-act[data-state='running'], .tg-act[data-state='asking'] { border-color: rgba(246, 200, 96, 0.45); }
+.tg-act[data-state='ok'] { border-color: rgba(69, 225, 208, 0.28); }
+.tg-act[data-state='denied'], .tg-act[data-state='error'], .tg-act[data-state='blocked'] { border-color: rgba(244, 63, 94, 0.35); }
+.tg-act-out {
+  max-height: 220px; overflow: auto; white-space: pre-wrap; word-break: break-word; border-radius: 10px; padding: 8px 10px;
+  font-family: var(--font-geist-mono), ui-monospace, Menlo, Consolas, monospace; font-size: 11.5px; line-height: 1.5;
+  background: var(--tg-hover); color: var(--tg-text-2);
+}
+.tg-status-chip { display: inline-flex; align-items: center; gap: 4px; border-radius: 9999px; padding: 2px 8px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.tg-status-chip[data-s='running'], .tg-status-chip[data-s='asking'] { color: var(--tg-gold); background: rgba(246, 200, 96, 0.12); }
+.tg-status-chip[data-s='ok'] { color: var(--tg-neon); background: rgba(69, 225, 208, 0.12); }
+.tg-status-chip[data-s='denied'], .tg-status-chip[data-s='error'], .tg-status-chip[data-s='blocked'] { color: #fb7185; background: rgba(244, 63, 94, 0.12); }
+.tg-status-chip[data-s='cancelled'] { color: var(--tg-text-3); background: var(--tg-hover); }
+.tg-kind-btn-3 { flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 10px 11px; }

@@ -23,7 +23,7 @@ export async function POST(req) {
     const url = provider === 'payme' ? paymeCheckoutUrl(order, origin) : clickCheckoutUrl(order, origin);
     return Response.json({ orderId: order.id, url });
   } catch (err) {
-    console.error('Checkout xatosi:', err);
-    return Response.json({ error: err.message || "To'lovni boshlab bo'lmadi" }, { status: 500 });
+    if (!err?.status) console.error('Checkout xatosi:', err);
+    return Response.json({ error: err.message || "To'lovni boshlab bo'lmadi" }, { status: err?.status || 500 });
   }
 }

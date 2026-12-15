@@ -14,7 +14,7 @@ import { notifyAdminText } from './telegram';
 //   * ovoz modeli Google loyihasida saqlanadi (voice_... ID), yozuvlarning
 //     o'zi bizda saqlanmaydi; foydalanuvchi xohlasa o'chiradi;
 //   * har bir klon ovozli audio = 1 kredit. Kredit paketi pullik (standart:
-//     50 000 so'm = 10 ta), Pro/Pro Max tariflariga ham kirmaydi.
+//     50 000 so'm = 10 ta), Pro/Ultra tariflariga ham kirmaydi.
 // Talab: Google AI Studio loyihasida billing (Paid Tier 1). Yoqilmagan
 // bo'lsa — funksiya o'zi 6 soatga to'xtaydi, adminga xabar boradi,
 // foydalanuvchi kreditlari joyida qoladi.

@@ -294,7 +294,7 @@ export default function KlipPage() {
               <p className="text-xs leading-relaxed text-[var(--tg-text-3)]">
                 Podkast yoki uzun videoni bering — AI eng kuchli momentlarni (hook) topadi, {maxLen >= 120 ? '2 daqiqagacha' : `${maxLen} soniyagacha`}{' '}
                 kesadi, soʼzma-soʼz subtitr qoʼyadi, brend va pul summalari aytilganda izoh chiqaradi. Montaj egasining kompyuteridagi workerʼda
-                bajariladi — <b>Max</b> va <b>Pro Max</b> tariflarida.
+                bajariladi — <b>Max</b> va <b>Ultra</b> tariflarida.
               </p>
             </div>
 

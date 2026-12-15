@@ -135,6 +135,7 @@ export default function TariflarPage() {
             trialStarting={trialStarting}
             onStartTrial={startTrial}
             onOpenUpgrade={openUpgrade}
+            paid={planInfo ? { id: planInfo.paidPlan, expiresAt: planInfo.expiresAt } : null}
           />
         ))}
         </div>

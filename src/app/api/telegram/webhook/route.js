@@ -92,7 +92,7 @@ Buyruqlar:
 /qidir <savol> — internetdan eng soʻnggi maʼlumotni topaman
 /kod <masala> — Python kodini yozib, ishga tushirib beraman
 /prezentatsiya <mavzu> — PowerPoint (.pptx) tayyorlayman
-/klip <YouTube havola> — podkastdan hookʼli qisqa kliplar (Max/Pro Max)
+/klip <YouTube havola> — podkastdan hookʼli qisqa kliplar (Max/Ultra)
 /ovoz <matn> — matnni ovozga (MP3) aylantirish
 /ovoz erkak <matn> — erkak ovozida (/ovoz ayol, /ovoz klon — oʻz ovozingiz)
 /yangi — suhbatni boshidan boshlash (eski gaplarni unutaman)
@@ -403,7 +403,7 @@ export async function POST(req) {
     const url = (clipMatch[1] || '').trim();
     const allowed = (process.env.CLIPS_ALLOWED_PLANS || 'max,promax').split(',').map((x) => x.trim());
     if (!allowed.includes(plan?.id)) {
-      await sendTelegramMessage(chatId, `Podkast → klip faqat Max va Pro Max tariflarida. Tarifni oshirish: ${SITE_URL}/tariflar`);
+      await sendTelegramMessage(chatId, `Podkast → klip faqat Max va Ultra tariflarida. Tarifni oshirish: ${SITE_URL}/tariflar`);
       return Response.json({ ok: true });
     }
     if (!/^https?:\/\//i.test(url)) {

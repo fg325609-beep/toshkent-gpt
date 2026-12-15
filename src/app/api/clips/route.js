@@ -67,7 +67,7 @@ export async function POST(req) {
 
   if (!allowedPlans().includes(planId)) {
     return Response.json(
-      { error: 'Podkast → klip faqat Max va Pro Max tariflarida mavjud.', requiresUpgrade: true, suggestedPlan: 'max' },
+      { error: 'Podkast → klip faqat Max va Ultra tariflarida mavjud.', requiresUpgrade: true, suggestedPlan: 'max' },
       { status: 402 }
     );
   }

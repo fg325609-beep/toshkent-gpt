@@ -2,22 +2,12 @@ import { GoogleGenAI } from '@google/genai';
 import { auth } from '@/auth';
 import { PLANS } from '@/app/plans';
 import { getRedis } from '../_lib/redis';
-import { getUserState, resolveEffectivePlan } from '../_lib/user-plan';
-import { getSettings } from '../_lib/settings';
 import { recordEvent } from '../_lib/stats';
+import { codeAccess, usageKey } from '../_lib/code-access';
 import { isUserBlocked, containsProfanity } from '../_lib/moderation';
 import { withRetry, friendlyAiError, retryStatusText, modelForPlan, thinkingLevelForPlan, MAX_OUTPUT_TOKENS } from '../_lib/ai-generation';
 import { codeSystemPrompt, codeUserPrompt } from '../_lib/code-prompt';
-import {
-  CODE_PLANS,
-  CODE_MAX_HTML,
-  CODE_MAX_PROMPT,
-  codeLimitFor,
-  normalizeAspect,
-  normalizeDuration,
-  extractHtml,
-  titleFromHtml,
-} from '@/lib/code-studio';
+import { CODE_MAX_HTML, CODE_MAX_PROMPT, normalizeAspect, normalizeDuration, extractHtml, titleFromHtml } from '@/lib/code-studio';
 
 // ============================================================
 // v2.9.0: "Code" rejimi — AI kod yozadi (oqim bilan), uni foydalanuvchining
@@ -27,7 +17,7 @@ import {
 // POST — kod yozish / o'zgartirish / xatoni tuzatish. Javob: NDJSON oqimi
 //        {type:'status'|'delta'|'ping'|'done'|'error', ...}
 //
-// Faqat Pro, Max, Pro Max (to'langan yoki bonus kunlar — "active").
+// Faqat Pro, Max, Ultra (to'langan yoki bonus kunlar — "active").
 // Kunlik limit Redis'da atomik INCR bilan; AI hech narsa qaytara olmasa — qaytariladi.
 // ============================================================
 
@@ -35,26 +25,6 @@ export const maxDuration = 300;
 export const dynamic = 'force-dynamic';
 
 const API_KEY = process.env.GEMINI_API_KEY;
-const dayKey = () => new Date().toISOString().slice(0, 10);
-const usageKey = (email) => `tg:code:${email}:${dayKey()}`;
-
-async function codeAccess(email) {
-  const settings = await getSettings().catch(() => null);
-  const enabled = settings?.features?.code !== false;
-  const state = await getUserState(email);
-  const eff = resolveEffectivePlan(state);
-  const planId = eff.plan?.id || 'lite';
-  const allowed = enabled && CODE_PLANS.includes(planId) && eff.mode === 'active';
-  const limit = codeLimitFor(planId);
-  let used = 0;
-  const redis = getRedis();
-  if (redis) {
-    try {
-      used = Number(await redis.get(usageKey(email))) || 0;
-    } catch {}
-  }
-  return { enabled, allowed, planId, mode: eff.mode, limit, used };
-}
 
 export async function GET() {
   const session = await auth();
@@ -74,7 +44,7 @@ export async function POST(req) {
   if (!access.enabled) return Response.json({ error: 'Code rejimi vaqtincha oʻchirilgan.' }, { status: 503 });
   if (!access.allowed) {
     return Response.json(
-      { error: 'Code rejimi Pro, Max va Pro Max tariflarida ochiq.', requiresUpgrade: true, suggestedPlan: 'pro' },
+      { error: 'Code rejimi Pro, Max va Ultra tariflarida ochiq.', requiresUpgrade: true, suggestedPlan: 'pro' },
       { status: 402 }
     );
   }

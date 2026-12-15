@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:">
+<title>ToshkentGPT — internet yoʻq</title>
+<style>
+  :root { color-scheme: dark light; --bg:#0A0A0B; --fg:#F4F2EC; --mute:#9A978F; --acc:#45E1D0; --brd:rgba(255,255,255,.12); }
+  @media (prefers-color-scheme: light) { :root { --bg:#F6F5F2; --fg:#151515; --mute:#5E5B55; --acc:#0E8F82; --brd:rgba(0,0,0,.12); } }
+  html,body { height:100%; margin:0; }
+  body { background:var(--bg); color:var(--fg); font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; display:grid; place-items:center; padding:24px; box-sizing:border-box; }
+  main { max-width:420px; text-align:center; }
+  img { width:84px; height:84px; border-radius:50%; }
+  h1 { font-size:22px; margin:18px 0 6px; letter-spacing:-.01em; }
+  p { color:var(--mute); margin:0 0 22px; }
+  button { font:inherit; font-weight:600; border:1px solid var(--brd); background:transparent; color:var(--fg); padding:11px 22px; border-radius:999px; cursor:pointer; }
+  button:hover { border-color:var(--acc); }
+  button:focus-visible { outline:2px solid var(--acc); outline-offset:3px; }
+  small { display:block; margin-top:16px; color:var(--mute); font-size:12.5px; }
+</style>
+</head>
+<body>
+<main>
+  <img src="assets/icon.png" alt="">
+  <h1>Internetga ulanib boʻlmadi</h1>
+  <p>ToshkentGPT ishlashi uchun internet kerak. Aloqani tekshiring — tiklanishi bilan oʻzi qayta ochiladi.</p>
+  <button id="retry" type="button">Qayta urinish</button>
+  <small id="status"></small>
+</main>
+<script>
+  const params = new URLSearchParams(location.search);
+  let target = 'https://www.toshkentgpt.uz';
+  try {
+    const u = new URL(params.get('u') || target);
+    if (u.protocol === 'https:' || u.hostname === 'localhost' || u.hostname === '127.0.0.1') target = u.toString();
+  } catch {}
+  const go = () => { document.getElementById('status').textContent = 'Ulanmoqda…'; location.href = target; };
+  document.getElementById('retry').addEventListener('click', go);
+  window.addEventListener('online', go);
+  setInterval(() => { if (navigator.onLine) go(); }, 15000);
+</script>
+</body>
+</html>

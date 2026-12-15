@@ -15,7 +15,8 @@ const eslintConfig = defineConfig([
     },
   },
   // Override default ignores of eslint-config-next.
-  globalIgnores(['.next/**', 'out/**', 'build/**', 'next-env.d.ts', 'local-worker/**']),
+  // v3.0.0: desktop/ — alohida Electron loyihasi (o'z package.json, CommonJS).
+  globalIgnores(['.next/**', 'out/**', 'build/**', 'next-env.d.ts', 'local-worker/**', 'desktop/**']),
 ]);
 
 export default eslintConfig;

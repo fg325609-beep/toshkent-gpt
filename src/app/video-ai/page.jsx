@@ -114,7 +114,7 @@ export default function VideoAiPage() {
       <PageHero icon={Wand2} icon3d="video-ai" tone="rose" title="Suratni jonlantiring" text="Suratni yuklang va qanday harakat boʻlishini yozing — AI uni qisqa videoga aylantiradi.">
         <div className="mt-2 flex items-center gap-2">
           <Badge tone="gold">
-            <Crown size={11} /> Max va Pro Max
+            <Crown size={11} /> Max va Ultra
           </Badge>
         </div>
       </PageHero>

@@ -1,0 +1,127 @@
+{
+  "name": "toshkentgpt-desktop",
+  "productName": "ToshkentGPT",
+  "version": "1.0.0",
+  "description": "ToshkentGPT — kompyuter ilovasi: Chat, Code va kompyuter yordamchisi (har bir amal ruxsat bilan)",
+  "main": "main.js",
+  "desktopName": "toshkentgpt.desktop",
+  "homepage": "https://www.toshkentgpt.uz",
+  "author": {
+    "name": "ToshkentGPT",
+    "email": "noreply@toshkentgpt.uz",
+    "url": "https://www.toshkentgpt.uz"
+  },
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/unit.mjs",
+    "dist": "electron-builder --publish never",
+    "dist:win": "electron-builder --win nsis --x64 --publish never",
+    "dist:mac": "electron-builder --mac dmg --arm64 --x64 --publish never",
+    "dist:linux": "electron-builder --linux AppImage deb --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.1"
+  },
+  "build": {
+    "appId": "uz.toshkentgpt.desktop",
+    "productName": "ToshkentGPT",
+    "copyright": "© ToshkentGPT",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "offline.html",
+      "agent/**/*.js",
+      "assets/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "onlyLoadAppFromAsar": true
+    },
+    "publish": null,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "executableName": "ToshkentGPT",
+      "artifactName": "ToshkentGPT-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "ToshkentGPT",
+      "uninstallDisplayName": "ToshkentGPT",
+      "deleteAppDataOnUninstall": false
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.productivity",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "artifactName": "ToshkentGPT-mac-${arch}.${ext}",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "ToshkentGPT ovozli suhbat va ovoz bilan yozish uchun mikrofondan foydalanadi.",
+        "NSAppleEventsUsageDescription": "ToshkentGPT sizning ruxsatingiz bilan sozlamalarni (masalan, tungi rejim yoki ovoz balandligi) oʻzgartirish uchun boshqa ilovalarga buyruq yuboradi.",
+        "NSDocumentsFolderUsageDescription": "ToshkentGPT siz bergan vazifa uchun Hujjatlar papkasidagi fayllar bilan ishlaydi (har bir oʻzgartirish ruxsat bilan).",
+        "NSDesktopFolderUsageDescription": "ToshkentGPT siz bergan vazifa uchun Ish stolidagi fayllar bilan ishlaydi (har bir oʻzgartirish ruxsat bilan).",
+        "NSDownloadsFolderUsageDescription": "ToshkentGPT siz bergan vazifa uchun Yuklamalar papkasidagi fayllar bilan ishlaydi (har bir oʻzgartirish ruxsat bilan)."
+      }
+    },
+    "dmg": {
+      "title": "ToshkentGPT"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Utility",
+      "executableName": "toshkentgpt",
+      "synopsis": "ToshkentGPT — oʻzbek tilidagi AI yordamchi",
+      "maintainer": "ToshkentGPT <noreply@toshkentgpt.uz>",
+      "syncDesktopName": true
+    },
+    "appImage": {
+      "artifactName": "ToshkentGPT-linux-x64.AppImage"
+    },
+    "deb": {
+      "artifactName": "ToshkentGPT-linux-x64.deb"
+    }
+  }
+}

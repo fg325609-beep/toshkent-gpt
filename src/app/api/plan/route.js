@@ -1,5 +1,5 @@
 import { auth } from '@/auth';
-import { getUserState, resolveEffectivePlan, getUsageWindow } from '../_lib/user-plan';
+import { getUserState, resolveEffectivePlan, getUsageWindow, activePaidPlan } from '../_lib/user-plan';
 
 // ============================================================
 // Foydalanuvchining HOZIRGI tarif holatini (xabar sarflamasdan) o'qish uchun.
@@ -26,5 +26,8 @@ export async function GET() {
     used: win.count,
     remaining: Math.max(0, limit - win.count),
     resetAt: win.unlockAt || null,
+    // v3.0.0: faol pullik tarif (pastroq tarifni to'sish, "uzaytirish" tugmasi uchun)
+    paidPlan: activePaidPlan(userState).id,
+    expiresAt: activePaidPlan(userState).expiresAt,
   });
 }

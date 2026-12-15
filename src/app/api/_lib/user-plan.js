@@ -1,6 +1,6 @@
 
 import { getRedis } from './redis';
-import { PLANS } from '../../plans';
+import { PLANS, purchaseCheck } from '../../plans';
  
 function todayKey() {
   // Server vaqti bo'yicha kunlik limit sanog'i (YYYY-MM-DD).
@@ -177,17 +177,53 @@ export function resolveEffectivePlan(state) {
   return { plan: PLANS.lite, mode: 'downgraded', wantedPlan: plan, unlockAt: null };
 }
  
-export async function setUserPlan(email, planId, months = 1) {
-  return updatePlanFields(email, (state) => {
-    const now = new Date();
-    // Tarif hali faol bo'lsa — qolgan kunlar kuyib ketmaydi, muddat ustiga qo'shiladi.
-    const base =
-      state.planExpiresAt && new Date(state.planExpiresAt).getTime() > now.getTime()
-        ? new Date(state.planExpiresAt)
-        : now;
+/** Hozir FAOL pullik tarif: { id, expiresAt } (yo'q bo'lsa id: 'lite'). */
+export function activePaidPlan(state) {
+  const active = state?.plan && PLANS[state.plan]?.paid && state.planExpiresAt && new Date(state.planExpiresAt).getTime() > Date.now();
+  return active ? { id: state.plan, expiresAt: state.planExpiresAt } : { id: 'lite', expiresAt: null };
+}
+
+/** v3.0.0: to'lovdan OLDIN tekshirish — pastroq tarifni yuqorisi faol turganda sotib bo'lmaydi. */
+export function purchaseBlockReason(state, planId) {
+  const r = purchaseCheck(activePaidPlan(state), planId);
+  return r.action === 'blocked' ? r.reason : null;
+}
+
+/**
+ * v3.0.0: to'lov tasdiqlanganda tarifni yoqish.
+ *  - xuddi shu tarif → muddat ustiga qo'shiladi (uzaytirish);
+ *  - yuqoriroq tarif → ESKI TARIF O'CHADI, yangisi bugundan boshlab beriladi;
+ *  - pastroq tarif (yuqorisi faol) — odatda to'lovdan oldin to'sib qo'yiladi; baribir kelsa
+ *    (masalan, karta orqali oldinroq to'langan bo'lsa) pul kuymasin: joriy yuqori tarifga
+ *    narxiga mos kunlar qo'shiladi.
+ * Natija: { action, plan, planExpiresAt, replaced?, creditedDays? }
+ */
+export function planPurchaseEffect(state, planId, months = 1, now = new Date()) {
+  const cur = activePaidPlan(state).id;
+  const check = purchaseCheck(activePaidPlan(state), planId);
+  if (check.action === 'renew') {
+    const base = new Date(state.planExpiresAt);
     base.setMonth(base.getMonth() + months);
-    return { plan: planId, planExpiresAt: base.toISOString() };
+    return { action: 'renew', plan: planId, planExpiresAt: base.toISOString() };
+  }
+  if (check.action === 'blocked' && cur !== 'lite') {
+    const days = Math.max(1, Math.round((30 * months * PLANS[planId].priceAmount) / PLANS[cur].priceAmount));
+    const base = new Date(state.planExpiresAt);
+    base.setDate(base.getDate() + days);
+    return { action: 'credit', plan: cur, planExpiresAt: base.toISOString(), creditedDays: days, paidFor: planId };
+  }
+  const base = new Date(now);
+  base.setMonth(base.getMonth() + months);
+  return { action: check.action === 'upgrade' ? 'upgrade' : 'new', plan: planId, planExpiresAt: base.toISOString(), replaced: check.action === 'upgrade' ? cur : undefined };
+}
+
+export async function setUserPlan(email, planId, months = 1) {
+  let effect = null;
+  await updatePlanFields(email, (state) => {
+    effect = planPurchaseEffect(state, planId, months);
+    return { plan: effect.plan, planExpiresAt: effect.planExpiresAt };
   });
+  return effect;
 }
  
 // v2.6.0: Telegram Stars to'lovi qaytarilganda — berilgan oy(lar)ni qaytarib oladi.

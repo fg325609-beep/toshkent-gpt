@@ -400,7 +400,7 @@ async function handleChatRequest(req) {
       try {
         send({ type: 'chunk', text: 'Rasm chizilmoqda, biroz kuting... 🎨' });
 
-        // Max va Pro Max obunachilari uchun — ular allaqachon pullik tarifda,
+        // Max va Ultra obunachilari uchun — ular allaqachon pullik tarifda,
         // shuning uchun ularga sifatliroq (lekin bizga xarajat qiladigan)
         // Gemini rasm modeli beriladi. Qolgan hamma (Lite/Pro) uchun —
         // bepul Pollinations.ai ishlatiladi. Tarjima + provayderlar tartibi

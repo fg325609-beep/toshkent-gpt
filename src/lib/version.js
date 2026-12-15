@@ -5,9 +5,21 @@
 // oynasida foydalanuvchiga ko'rsatiladi (page.jsx'da localStorage bilan
 // solishtirib, versiya oshgan bo'lsa avtomatik chiqadi).
 // ============================================================
-export const APP_VERSION = '2.9.0';
+export const APP_VERSION = '3.0.0';
  
 export const CHANGELOG = [
+  {
+    version: '3.0.0',
+    items: [
+      '💻 ToshkentGPT endi kompyuterga oʻrnatiladi: Windows, macOS va Linux — «Yuklab olish» sahifasida',
+      '🤖 Code’da yangi «Kompyuter» rejimi: AI ilovalarni ochadi, dastur oʻrnatadi, sozlamalarni oʻzgartiradi, fayllarni tartiblaydi',
+      '🩺 «Kompyuterim nega sekin?» — AI tekshirib, sababini va yechimini aytadi',
+      '⏰ Agentlar: jadval boʻyicha oʻzi ishlaydigan avtomatlashtirish (zaxira nusxa, tozalash, eslatma)',
+      '🛡 Har bir amaldan oldin kompyuteringiz «Ruxsat berasizmi?» deb soʻraydi; xavfli amallar bloklangan',
+      '💳 Yangi narxlar: Pro — 100 000, Max — 150 000, Ultra (avvalgi Pro Max) — 200 000 soʻm',
+      '⬆️ Yuqoriroq tarifga oʻtsangiz — eski tarif oʻrniga yangisi bugundan 1 oyga beriladi',
+    ],
+  },
   {
     version: '2.9.0',
     items: [

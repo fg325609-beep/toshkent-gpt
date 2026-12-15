@@ -762,7 +762,7 @@ function ErrorsSection() {
 const DEFAULT_APP_SETTINGS = {
   announcement: { text: '', level: 'info', link: '', until: null, enabled: false },
   maintenance: { enabled: false, message: '' },
-  features: { autoTools: true, followups: true, thinkingSummaries: true, clips: true, videoAi: true, imageGen: true, cloudSync: true, shareLinks: true, voiceClone: true, code: true },
+  features: { autoTools: true, followups: true, thinkingSummaries: true, clips: true, videoAi: true, imageGen: true, cloudSync: true, shareLinks: true, voiceClone: true, code: true, computer: true },
   limits: { maxUploadMb: 5120 },
   voice: { packPrice: 50000, packCredits: 10, female: 'Kore', male: 'Charon' },
   stars: { enabled: true, rate: 200 },
@@ -805,7 +805,8 @@ const FEATURE_OPTIONS = [
   { id: 'cloudSync', label: 'Bulutda saqlash', hint: 'Suhbatlar tarixi telefon va kompyuterda bir xil (Redis)' },
   { id: 'shareLinks', label: 'Suhbatni ulashish', hint: 'Foydalanuvchi suhbatni ommaviy havola bilan ulasha oladi' },
   { id: 'voiceClone', label: 'Ovoz klonlash (pullik)', hint: 'Foydalanuvchi oʻz ovozini klonlaydi — paket karta + chek orqali sotiladi' },
-  { id: 'code', label: 'Code rejimi', hint: 'AI kod yozadi, foydalanuvchining oʻz kompyuteri 3D video/ilovani ishga tushiradi (Pro, Max, Pro Max)' },
+  { id: 'code', label: 'Code rejimi', hint: 'AI kod yozadi, foydalanuvchining oʻz kompyuteri 3D video/ilovani ishga tushiradi (Pro, Max, Ultra)' },
+  { id: 'computer', label: 'Kompyuter yordamchisi', hint: 'Kompyuter ilovasida AI dastur oʻrnatadi, sozlama va fayllar bilan ishlaydi, agent yaratadi (Pro, Max, Ultra; har amal ruxsat bilan)' },
 ];
 
 /** Admin: ovoz klonlash holati (necha ovoz band, to'xtaganmi) — "Ovoz" bloki ichida. */
@@ -1130,8 +1131,9 @@ function SettingsSection() {
             />
           </div>
           <p className="self-end text-[11px] leading-relaxed text-[var(--tg-text-3)]">
-            Narxlar oʻzgarmaydi — ⭐ soni soʻmdagi narxdan hisoblanadi: Pro {starsFor(20000, settings.stars?.rate)} ⭐, Max {starsFor(50000, settings.stars?.rate)} ⭐, Pro Max{' '}
-            {starsFor(80000, settings.stars?.rate)} ⭐, ovoz paketi {starsFor(settings.voice?.packPrice ?? 50000, settings.stars?.rate)} ⭐.
+            Narxlar oʻzgarmaydi — ⭐ soni soʻmdagi narxdan hisoblanadi: Pro {starsFor(PLANS.pro.priceAmount, settings.stars?.rate)} ⭐, Max{' '}
+            {starsFor(PLANS.max.priceAmount, settings.stars?.rate)} ⭐, Ultra {starsFor(PLANS.promax.priceAmount, settings.stars?.rate)} ⭐, ovoz paketi{' '}
+            {starsFor(settings.voice?.packPrice ?? 50000, settings.stars?.rate)} ⭐.
           </p>
         </div>
       </div>

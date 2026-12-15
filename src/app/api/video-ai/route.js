@@ -28,7 +28,7 @@ export async function POST(req) {
   if (!ALLOWED_PLANS.includes(planId)) {
     return Response.json(
       {
-        error: 'AI video faqat Max va Pro Max tariflarida mavjud.',
+        error: 'AI video faqat Max va Ultra tariflarida mavjud.',
         requiresUpgrade: true,
         suggestedPlan: 'max',
       },

@@ -17,10 +17,37 @@ export function codeLimitFor(planId) {
   return CODE_DAILY_LIMIT[planId] || 0;
 }
 
-/** Natija turlari. */
+/** Natija turlari. v3.0.0: "Kompyuter" — AI kompyuterning o'zida ishlaydi (ToshkentGPT ilovasi orqali). */
 export const CODE_KINDS = [
   { id: 'video', label: '3D video', hint: 'Animatsiya → MP4' },
   { id: 'app', label: 'Interaktiv', hint: 'Oʻyin, sahna, sayt' },
+  { id: 'computer', label: 'Kompyuter', hint: 'Ilova, sozlama, agent' },
+];
+
+// ---------------- v3.0.0: Kompyuter yordamchisi ----------------
+
+/** Bitta vazifada AI ko'pi bilan nechta qadam (AI so'rovi) qila oladi. */
+export const AGENT_MAX_STEPS = 40;
+
+/** Kuniga jami qadamlar (har bir qadam — bitta AI so'rovi). Vazifaning o'zi Code limitidan 1 ta oladi. */
+export const AGENT_DAILY_STEPS = { pro: 250, max: 600, promax: 1500 };
+
+export function agentStepLimitFor(planId) {
+  return AGENT_DAILY_STEPS[planId] || 0;
+}
+
+export const AGENT_MAX_PROMPT = 2000;
+
+/** Kompyuter rejimidagi tayyor vazifalar (bosilsa maydonga tushadi). */
+export const COMPUTER_IDEAS = [
+  { tag: 'Tekshiruv', text: 'Kompyuterim nega sekin ishlayapti? Tekshirib, sababini va nima qilishni tushuntir' },
+  { tag: 'Tartib', text: 'Yuklamalar (Downloads) papkasidagi fayllarni turlari boʻyicha papkalarga ajratib chiq' },
+  { tag: 'Ilova', text: 'Telegram va brauzerni och' },
+  { tag: 'Sozlama', text: 'Tungi rejimni (dark mode) yoq' },
+  { tag: 'Dastur', text: 'VS Code dasturini oʻrnatib ber' },
+  { tag: 'Disk', text: 'Diskimda eng koʻp joy egallayotgan 20 ta faylni top' },
+  { tag: 'Agent', text: 'Har kuni soat 21:00 da Hujjatlar papkasining zaxira nusxasini oladigan agent yarat' },
+  { tag: 'Loyiha', text: 'Menga oddiy shaxsiy sayt (portfolio) yaratib, brauzerda ochib ber' },
 ];
 
 /** Video formatlari — render aynan shu o'lchamda (kadrma-kadr) bo'ladi. */

@@ -47,6 +47,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
     shareLinks: true, // v2.5.0: suhbatni ommaviy havola bilan ulashish
     voiceClone: true, // v2.6.0: o'z ovozini klonlash (pullik paket)
     code: true, // v2.9.0: Code rejimi — AI kod yozadi, foydalanuvchi kompyuteri render qiladi
+    computer: true, // v3.0.0: Kompyuter yordamchisi (kompyuter ilovasi orqali, har amal ruxsat bilan)
   },
   limits: {
     maxUploadMb: 5120,

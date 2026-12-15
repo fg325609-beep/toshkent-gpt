@@ -21,7 +21,7 @@
 // ============================================================
 import crypto from 'node:crypto';
 import { getRedis } from './redis';
-import { setUserPlan } from './user-plan';
+import { setUserPlan, getUserState, purchaseBlockReason } from './user-plan';
 import { recordEvent } from './stats';
 import { PLANS } from '../../plans';
 import { notifyAdminText } from './telegram';
@@ -85,6 +85,9 @@ export async function createOrder({ email, name, plan, provider }) {
   if (!redis) throw new Error("To'lov uchun server sozlanmagan (Redis yo'q)");
   const p = PLANS[plan];
   if (!p || !p.paid || !p.priceAmount) throw new Error("Noto'g'ri tarif");
+  // v3.0.0: yuqoriroq tarif faol bo'lsa — pastroq tarifni to'lovdan OLDIN to'xtatamiz.
+  const blocked = purchaseBlockReason(await getUserState(email), plan);
+  if (blocked) throw Object.assign(new Error(blocked), { status: 409 });
   const order = {
     id: newOrderId(),
     email: String(email).toLowerCase(),
@@ -138,12 +141,25 @@ async function notifyAdmin(text) {
   await notifyAdminText(text);
 }
 
+/** Admin xabari uchun: tarif qanday yoqilgani (yangi / uzaytirildi / almashtirildi). */
+export function effectLine(effect) {
+  if (!effect) return '';
+  if (effect.action === 'upgrade') return `\n🔁 ${PLANS[effect.replaced]?.name || effect.replaced} oʻrniga ${PLANS[effect.plan]?.name} berildi (eski tarif oʻchirildi)`;
+  if (effect.action === 'renew') return '\n➕ Joriy tarif 1 oyga uzaytirildi';
+  if (effect.action === 'credit') return `\n⚠️ Yuqoriroq ${PLANS[effect.plan]?.name} faol edi — unga ${effect.creditedDays} kun qoʻshildi`;
+  return '';
+}
+
 /** To'lov tasdiqlandi — tarifni yoqish (takror chaqirilsa ham xavfsiz). */
 export async function fulfillOrder(order, { provider, providerTxnId, channel = 'web' } = {}) {
   if (order.status === 'paid') return order;
-  await setUserPlan(order.email, order.plan, order.months || 1);
+  // v3.0.0: yuqoriroq tarif → eskisi o'chadi, yangisi bugundan; xuddi shu tarif → uzaytiriladi.
+  const effect = await setUserPlan(order.email, order.plan, order.months || 1);
   const next = {
     ...order,
+    effect: effect?.action || null,
+    replacedPlan: effect?.replaced || null,
+    planExpiresAt: effect?.planExpiresAt || null,
     status: 'paid',
     paidAt: new Date().toISOString(),
     provider: provider || order.provider,
@@ -153,7 +169,7 @@ export async function fulfillOrder(order, { provider, providerTxnId, channel = '
   recordEvent({ channel, kind: 'payment', email: order.email, ok: true, model: provider || order.provider });
   const via = next.provider === 'stars' ? `⭐ Telegram Stars — ${next.stars} ⭐` : `💳 ${next.provider}`;
   notifyAdmin(
-    `✅ Avtomatik to'lov qabul qilindi\n👤 ${order.name || ''} (${order.email})\n📦 ${order.planName} — ${Number(order.amount).toLocaleString('ru-RU')} so'm\n${via}\n🆔 ${order.id}`
+    `✅ Avtomatik to'lov qabul qilindi\n👤 ${order.name || ''} (${order.email})\n📦 ${order.planName} — ${Number(order.amount).toLocaleString('ru-RU')} so'm\n${via}${effectLine(effect)}\n🆔 ${order.id}`
   ).catch(() => {});
   return next;
 }

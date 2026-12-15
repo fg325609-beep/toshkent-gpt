@@ -25,6 +25,7 @@ import {
   MessageCircle,
   Undo2,
   Check,
+  Laptop,
 } from 'lucide-react';
 import BrandMark from '@/components/BrandMark';
 import ModeSwitch from '@/components/ModeSwitch';
@@ -34,8 +35,10 @@ import { Icon3D } from '@/components/fx/effects';
 import StagePreview from './StagePreview';
 import CodeView from './CodeView';
 import RenderDialog from './RenderDialog';
+import ComputerAgent from './ComputerAgent';
 import { deviceInfo } from '@/lib/code-runtime';
 import { CODE_ASPECTS, CODE_DURATIONS, CODE_FPS, CODE_IDEAS, CODE_KINDS, extractHtml, titleFromHtml } from '@/lib/code-studio';
+import { PLANS } from '@/app/plans';
 
 // ============================================================
 // v2.9.0: CODE STUDIYASI.
@@ -43,7 +46,9 @@ import { CODE_ASPECTS, CODE_DURATIONS, CODE_FPS, CODE_IDEAS, CODE_KINDS, extract
 // 3) kod foydalanuvchining O'Z kompyuterida ishlaydi (jonli ko'rinish) →
 // 4) "Video (MP4)" — kompyuteri kadrma-kadr render qiladi.
 // Loyihalar shu brauzerda saqlanadi (oxirgi 12 tasi, har birida 4 ta oldingi versiya).
-// Pro, Max, Pro Max'da ochiq; qolganlarga — tushuntirish + jonli namuna.
+// Pro, Max, Ultra'da ochiq; qolganlarga — tushuntirish + jonli namuna.
+// v3.0.0: uchinchi tur — "Kompyuter": AI kompyuterning o'zida ishlaydi
+// (ToshkentGPT kompyuter ilovasi orqali) — components/code/ComputerAgent.jsx.
 // ============================================================
 
 const STORE_KEY = 'tg-code-projects-v1';
@@ -55,7 +60,8 @@ const SAMPLES = [
   { id: 'neon-zarrachalar', title: 'Neon zarrachalar', url: '/code-samples/neon-zarrachalar.html', duration: 6 },
 ];
 
-const KIND_ICON = { video: Clapperboard, app: Gamepad2 };
+const KIND_ICON = { video: Clapperboard, app: Gamepad2, computer: Laptop };
+const KIND_KEY = 'tg-code-kind';
 
 function loadProjects() {
   try {
@@ -123,7 +129,7 @@ function ModeExplainer({ compact = false }) {
           Code
         </p>
         <p className="mt-1.5 text-[12.5px] leading-relaxed text-[var(--tg-text-3)]">
-          AI kod yozadi, uni <b className="text-[var(--tg-text-2)]">sizning kompyuteringiz</b> ishga tushiradi: 3D animatsiyali video (MP4), oʻyin, sayt. Ogʻir ish — videokartangizda.
+          AI kod yozadi, uni <b className="text-[var(--tg-text-2)]">sizning kompyuteringiz</b> ishga tushiradi: 3D animatsiyali video (MP4), oʻyin, sayt. Kompyuter ilovasida esa — dastur oʻrnatadi, sozlama va fayllar bilan ishlaydi, agent yaratadi.
         </p>
       </div>
     </div>
@@ -188,7 +194,23 @@ export default function CodeStudio() {
     refreshAccess();
     setDevice(deviceInfo());
     setProjects(loadProjects());
+    // v3.0.0: ?rejim=kompyuter (ilova menyusi) yoki oxirgi tanlangan tur.
+    let initial = null;
+    try {
+      const q = new URLSearchParams(window.location.search).get('rejim');
+      if (q === 'kompyuter') initial = 'computer';
+      else if (q === 'video' || q === 'app') initial = q;
+      else initial = localStorage.getItem(KIND_KEY) || (window.tgDesktop ? 'computer' : null);
+    } catch {}
+    if (initial && CODE_KINDS.some((k) => k.id === initial)) setKind(initial);
   }, [refreshAccess]);
+
+  function chooseKind(id) {
+    setKind(id);
+    try {
+      localStorage.setItem(KIND_KEY, id);
+    } catch {}
+  }
 
   // Namuna kodini yuklash (jonli demo).
   useEffect(() => {
@@ -358,6 +380,23 @@ export default function CodeStudio() {
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
 
+  const kindPicker = (
+    <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Natija turi" data-testid="kind-picker">
+      {CODE_KINDS.map((k) => {
+        const I = KIND_ICON[k.id];
+        return (
+          <button key={k.id} type="button" role="radio" aria-checked={kind === k.id} onClick={() => chooseKind(k.id)} className="tg-kind-btn tg-kind-btn-3" data-testid={`kind-${k.id}`}>
+            <I size={18} />
+            <span className="text-left">
+              <span className="block text-[13px] font-bold leading-tight">{k.label}</span>
+              <span className="mt-0.5 block text-[11px] leading-snug text-[var(--tg-text-3)]">{k.hint}</span>
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+  const computerMode = kind === 'computer' && !project;
   const KindIcon = KIND_ICON[project?.kind || kind] || Clapperboard;
   const ideas = CODE_IDEAS.filter((i) => i.kind === kind).slice(0, 4);
   const showStageCode = tab === 'code' || (generating && !view.html);
@@ -407,6 +446,10 @@ export default function CodeStudio() {
 
       {/* ---------------- Asosiy qism ---------------- */}
       <main className="relative z-10 mx-auto grid w-full max-w-[1440px] flex-1 gap-5 px-3 py-4 sm:px-5 lg:grid-cols-[minmax(340px,420px)_1fr] lg:py-5">
+        {computerMode ? (
+          <ComputerAgent access={access} kindPicker={kindPicker} onUsage={refreshAccess} />
+        ) : (
+        <>
         {/* --- Natija (telefonda tepada) --- */}
         <section className="order-1 flex min-h-0 flex-col gap-3 lg:order-2">
           <div className="flex items-center gap-2">
@@ -439,7 +482,7 @@ export default function CodeStudio() {
                   type="button"
                   onClick={() => (allowed ? setRenderOpen(true) : null)}
                   disabled={!allowed || !view.html || generating}
-                  title={allowed ? 'Kompyuteringizda MP4 videoga aylantirish' : 'Pro, Max, Pro Max tariflarida'}
+                  title={allowed ? 'Kompyuteringizda MP4 videoga aylantirish' : 'Pro, Max, Ultra tariflarida'}
                   className="tg-cta h-9 px-3.5 text-[13px] disabled:opacity-60"
                   data-testid="open-render"
                 >
@@ -505,13 +548,14 @@ export default function CodeStudio() {
           ) : !allowed ? (
             /* -------- Qulf: tushuntirish + tarif -------- */
             <div className="tg-glass-card tg-in-3d rounded-[22px] p-5 sm:p-6">
+              <div className="mb-4">{kindPicker}</div>
               <div className="flex items-center gap-3">
                 <Icon3D name="kod" size={64} glow="teal" float priority enter="tg-zoom" />
                 <div className="min-w-0">
                   <h1 className="text-[21px] font-extrabold leading-tight tracking-tight">
                     <TypeText segments={[{ text: 'Ogʻir ishlar — ' }, { text: 'kompyuteringizda', className: 'tg-grad-gold' }]} speed={30} delay={200} />
                   </h1>
-                  <p className="mt-1 text-[12.5px] text-[var(--tg-text-3)]">Code rejimi · Pro, Max va Pro Max tariflarida</p>
+                  <p className="mt-1 text-[12.5px] text-[var(--tg-text-3)]">Code rejimi · Pro, Max va Ultra tariflarida</p>
                 </div>
               </div>
               <div className="mt-4">
@@ -532,7 +576,7 @@ export default function CodeStudio() {
                 <>
                   <Link href="/tariflar" className="tg-cta mt-5 inline-flex h-11 w-full items-center justify-center text-[14px]" data-testid="code-upgrade">
                     <span className="relative inline-flex items-center gap-2">
-                      <Sparkles size={15} /> Pro tarifida ochish — 20 000 soʻm/oy
+                      <Sparkles size={15} /> Pro tarifida ochish — {PLANS.pro.priceLabel.replace("so'm", 'soʻm')}
                     </span>
                   </Link>
                   <p className="mt-2 text-center text-[11.5px] text-[var(--tg-text-3)]">Doʻstingizni taklif qilsangiz — 2 kunlik Pro bepul, Code bilan birga.</p>
@@ -569,20 +613,7 @@ export default function CodeStudio() {
                   <h1 className="text-[19px] font-extrabold leading-tight tracking-tight">
                     <TypeText segments={[{ text: 'Nima ' }, { text: 'yaratamiz?', className: 'tg-grad-gold' }]} speed={34} delay={150} />
                   </h1>
-                  <div className="mt-3 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Natija turi">
-                    {CODE_KINDS.map((k) => {
-                      const I = KIND_ICON[k.id];
-                      return (
-                        <button key={k.id} type="button" role="radio" aria-checked={kind === k.id} onClick={() => setKind(k.id)} className="tg-kind-btn">
-                          <I size={18} />
-                          <span className="text-left">
-                            <span className="block text-[13.5px] font-bold">{k.label}</span>
-                            <span className="block text-[11.5px] text-[var(--tg-text-3)]">{k.hint}</span>
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <div className="mt-3">{kindPicker}</div>
                 </>
               )}
 
@@ -701,6 +732,8 @@ export default function CodeStudio() {
             </details>
           )}
         </section>
+        </>
+        )}
       </main>
 
       {/* ---------------- Loyihalar ---------------- */}

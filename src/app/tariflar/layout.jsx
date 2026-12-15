@@ -4,8 +4,8 @@
 // Telegram, Instagram, WhatsApp, Facebook, X va boshqalarda havola
 // ulashilganda sarlavha, tavsif va rasm shundan olinadi.
 // ============================================================
-const TITLE = 'Tariflar — Lite, Pro, Max, Pro Max';
-const DESCRIPTION = "ToshkentGPT tariflari: bepul Lite'dan deyarli cheksiz Pro Max'gacha. Kunlik limitlar, kuchliroq model, rasm, video va podkast → klip imkoniyatlari.";
+const TITLE = 'Tariflar — Lite, Pro, Max, Ultra';
+const DESCRIPTION = "ToshkentGPT tariflari: bepul Lite'dan deyarli cheksiz Ultra'gacha. Kunlik limitlar, kuchliroq model, rasm, video va podkast → klip imkoniyatlari.";
 
 export const metadata = {
   title: TITLE,

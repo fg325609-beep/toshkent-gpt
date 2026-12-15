@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { signIn } from 'next-auth/react';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Mail, Lock, User, ArrowLeft, Loader2 } from 'lucide-react';
 import { GoogleGlyph } from './icons/BrandIcons';
@@ -51,6 +52,13 @@ export default function SignInScreen() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
+  // v3.0.0: kompyuter ilovasida Google ichki oynada kirishga ruxsat bermaydi —
+  // kirish tizim brauzeri orqali (/desktop/kirish) bo'ladi.
+  const [isDesktop, setIsDesktop] = useState(false);
+  const router = useRouter();
+  useEffect(() => {
+    setIsDesktop(Boolean(window.tgDesktop));
+  }, []);
 
   const isEmailOpen = mode === 'login' || mode === 'signup';
 
@@ -191,12 +199,13 @@ export default function SignInScreen() {
                   <button
                     onClick={() => {
                       setGoogleBusy(true);
-                      signIn('google');
+                      if (isDesktop) router.push('/desktop/kirish');
+                      else signIn('google');
                     }}
                     className="group relative flex h-12 w-full items-center justify-center gap-3 overflow-hidden rounded-full bg-white text-[14.5px] font-semibold text-gray-900 shadow-[0_10px_30px_-12px_rgba(255,255,255,0.5)] transition hover:-translate-y-0.5 hover:shadow-[0_14px_36px_-10px_rgba(69,225,208,0.55)] active:scale-[0.98]"
                   >
                     {googleBusy ? <Loader2 size={18} className="animate-spin" /> : <GoogleGlyph />}
-                    Google bilan kirish
+                    {isDesktop ? 'Google bilan kirish (brauzer orqali)' : 'Google bilan kirish'}
                   </button>
 
                   <div className="flex items-center gap-3 py-1 text-[11px] text-[var(--tg-text-4)]">

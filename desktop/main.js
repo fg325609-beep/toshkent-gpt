@@ -1,0 +1,476 @@
+'use strict';
+
+// ============================================================
+// ToshkentGPT — kompyuter ilovasi (Windows, macOS, Linux).
+//
+// Oyna toshkentgpt.uz saytini ochadi (Chat, Code — hammasi saytdagidek
+// va doim eng yangi versiyada). Ilovaning qo'shimcha kuchi — "Kompyuter"
+// rejimi: AI kompyuterdagi ilovalarni ochadi, sozlamalarni o'zgartiradi,
+// fayllarni tartiblaydi, dastur o'rnatadi, jadval bo'yicha ishlaydigan
+// agentlar yaratadi. HAR BIR o'zgartiruvchi amal oldidan kompyuterning
+// o'z oynasida "Ruxsat berasizmi?" deb so'raladi.
+//
+// Xavfsizlik: contextIsolation + sandbox, nodeIntegration yo'q; sayt
+// faqat preload.js dagi cheklangan ko'prik (window.tgDesktop) orqali
+// gapira oladi; har bir IPC so'rovi qaysi sahifadan kelgani tekshiriladi.
+// ============================================================
+
+const { app, BrowserWindow, ipcMain, shell, dialog, Menu, session, Notification, screen, net, nativeTheme } = require('electron');
+const path = require('node:path');
+const fs = require('node:fs');
+const os = require('node:os');
+const { createToolRunner } = require('./agent/tools');
+const { createApprover, tmpReviewDir } = require('./agent/approve');
+
+const PROD_SITE = 'https://www.toshkentgpt.uz';
+const IS_DEV = !app.isPackaged;
+const IS_TEST = IS_DEV && process.env.TG_DESKTOP_TEST === '1';
+const SITE = (IS_DEV && process.env.TG_DESKTOP_URL) || PROD_SITE;
+const SITE_ORIGIN = new URL(SITE).origin;
+const ALLOWED_ORIGINS = new Set([SITE_ORIGIN, ...(SITE === PROD_SITE ? ['https://toshkentgpt.uz'] : [])]);
+const EXTERNAL_PROTOCOLS = new Set(['http:', 'https:', 'mailto:', 'tg:']);
+const WORKSPACE = path.join(os.homedir(), 'ToshkentGPT');
+
+if (IS_DEV && process.env.TG_DESKTOP_USERDATA) app.setPath('userData', process.env.TG_DESKTOP_USERDATA);
+
+app.setName('ToshkentGPT');
+app.userAgentFallback = `${app.userAgentFallback.replace(/\s(?:Electron|toshkentgpt-desktop|ToshkentGPT)\/\S+/gi, '')} ToshkentGPT-Desktop/${app.getVersion()}`;
+if (process.platform === 'win32') app.setAppUserModelId('uz.toshkentgpt.desktop');
+
+// Faqat bitta nusxa ishlasin — ikkinchisi ochilsa, birinchisini oldinga chiqaramiz.
+const GOT_LOCK = IS_TEST || app.requestSingleInstanceLock();
+if (!GOT_LOCK) app.quit();
+
+/** @type {BrowserWindow | null} */
+let mainWindow = null;
+
+// ---------------- Sozlamalar ----------------
+const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
+let settingsCache = null;
+function getSettings() {
+  if (!settingsCache) {
+    try {
+      settingsCache = JSON.parse(fs.readFileSync(settingsFile(), 'utf8'));
+    } catch {
+      settingsCache = {};
+    }
+  }
+  return { autoApproveRead: false, ...settingsCache };
+}
+function saveSettings(patch) {
+  settingsCache = { ...getSettings(), ...patch };
+  try {
+    fs.mkdirSync(path.dirname(settingsFile()), { recursive: true });
+    fs.writeFileSync(settingsFile(), JSON.stringify(settingsCache, null, 2));
+  } catch {}
+  return getSettings();
+}
+
+// ---------------- Asboblar va ruxsat ----------------
+// Test rejimida (faqat yig'ilmagan ilova) tashqi oyna/brauzer ochilmaydi — faqat jurnalga yoziladi.
+function testRecord(entry) {
+  if (!IS_TEST || !process.env.TG_DESKTOP_TEST_LOG) return;
+  try {
+    fs.appendFileSync(process.env.TG_DESKTOP_TEST_LOG, `${JSON.stringify(entry)}\n`);
+  } catch {}
+}
+const osShell = IS_TEST
+  ? {
+      openExternal: async (url) => testRecord({ openExternal: url }),
+      openPath: async (p) => (testRecord({ openPath: p }), ''),
+      showItemInFolder: (p) => testRecord({ showItemInFolder: p }),
+    }
+  : shell;
+const approver = createApprover({ dialog, shell: osShell, getWindow: () => mainWindow, isTest: IS_TEST, reviewDir: tmpReviewDir(WORKSPACE) });
+let runner = null;
+function getRunner() {
+  if (!runner) {
+    runner = createToolRunner({
+      app,
+      shell: osShell,
+      screen,
+      Notification,
+      approver,
+      getSettings,
+      workspace: WORKSPACE,
+      testMode: IS_TEST,
+      protectedDirs: [app.getPath('userData')],
+      // AI kompyuterda biror amal bajarayotganda — vazifalar panelida/Dock'da harakatlanuvchi belgi.
+      onActivity: (busy) => {
+        try {
+          if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setProgressBar(busy ? 2 : -1);
+        } catch {}
+      },
+    });
+  }
+  return runner;
+}
+
+// IPC so'rovi faqat asosiy oynaning yuqori sahifasidan (toshkentgpt.uz) kelishi mumkin.
+function trusted(event) {
+  try {
+    if (!mainWindow || event.sender !== mainWindow.webContents) return false;
+    const frame = event.senderFrame;
+    if (!frame || frame.parent) return false;
+    return ALLOWED_ORIGINS.has(new URL(frame.url).origin);
+  } catch {
+    return false;
+  }
+}
+
+function handle(channel, fn) {
+  ipcMain.handle(channel, async (event, ...args) => {
+    if (!trusted(event)) return { ok: false, error: 'Ruxsat etilmagan manba' };
+    try {
+      return await fn(...args);
+    } catch (err) {
+      return { ok: false, error: String(err?.message || err).slice(0, 500) };
+    }
+  });
+}
+
+function shellName() {
+  return process.platform === 'win32' ? 'PowerShell' : process.platform === 'darwin' ? 'zsh' : 'bash';
+}
+
+handle('tg:info', async () => {
+  let osName = process.platform === 'darwin' ? 'macOS' : process.platform === 'win32' ? 'Windows' : 'Linux';
+  if (process.platform === 'linux') {
+    try {
+      osName = fs.readFileSync('/etc/os-release', 'utf8').match(/^PRETTY_NAME="?([^"\n]+)"?/m)?.[1] || osName;
+    } catch {}
+  }
+  if (process.platform === 'win32' && Number(os.release().split('.')[2]) >= 22000) osName = 'Windows 11';
+  else if (process.platform === 'win32') osName = 'Windows 10';
+  return {
+    ok: true,
+    version: app.getVersion(),
+    platform: process.platform,
+    osName,
+    release: os.release(),
+    arch: os.arch(),
+    user: (() => {
+      try {
+        return os.userInfo().username;
+      } catch {
+        return '';
+      }
+    })(),
+    home: os.homedir(),
+    workspace: WORKSPACE,
+    shell: shellName(),
+    locale: app.getLocale(),
+    autoApproveRead: getSettings().autoApproveRead,
+  };
+});
+
+handle('tg:tool', async (req) => {
+  const { taskId, name, args } = req && typeof req === 'object' ? req : {};
+  return getRunner().run({ taskId, name: String(name || ''), args });
+});
+
+handle('tg:cancel', async (taskId) => ({ ok: getRunner().cancel(String(taskId || '')) }));
+
+handle('tg:agents', async (op, id) => {
+  const map = { list: 'list_agents', run: 'run_agent', remove: 'remove_agent' };
+  if (!map[op]) return { ok: false, error: 'Nomaʼlum amal' };
+  return getRunner().run({ taskId: 'ui', name: map[op], args: { id } });
+});
+
+handle('tg:settings:get', async () => ({ ok: true, ...getSettings() }));
+
+handle('tg:settings:set', async (patch) => {
+  const next = {};
+  if (patch && typeof patch.autoApproveRead === 'boolean') {
+    if (patch.autoApproveRead && !getSettings().autoApproveRead) {
+      const ans = await approver.ask({
+        title: 'Sozlamani oʻzgartirish',
+        message: 'Fayllarni oʻqishga har safar ruxsat soʻramaslikka rozimisiz?',
+        detail: 'ToshkentGPT AI uy papkangizdagi matnli fayllarni (hujjatlar, kod, eslatmalar) soʻramasdan oʻqiy oladi. Parollar, kalitlar va brauzer maʼlumotlari baribir yopiq qoladi. Oʻzgartirish va oʻchirish amallari doim soʻraladi.',
+      });
+      if (!ans.approved) return { ok: false, denied: true, ...getSettings() };
+    }
+    next.autoApproveRead = patch.autoApproveRead;
+  }
+  return { ok: true, ...saveSettings(next) };
+});
+
+handle('tg:open', async (what) => {
+  getRunner().ensureWorkspace();
+  if (what === 'workspace') return { ok: !(await osShell.openPath(WORKSPACE)) };
+  if (what === 'log') {
+    const f = getRunner().auditFile;
+    if (!fs.existsSync(f)) fs.writeFileSync(f, '');
+    return { ok: !(await osShell.openPath(f)) };
+  }
+  return { ok: false, error: 'Nomaʼlum' };
+});
+
+// Kirish oqimi uchun: faqat shu saytning o'z sahifasini tizim brauzerida ochish mumkin.
+handle('tg:open-external', async (url) => {
+  const u = new URL(String(url || ''));
+  if (!ALLOWED_ORIGINS.has(u.origin)) return { ok: false, error: 'Faqat ToshkentGPT sahifalari' };
+  await osShell.openExternal(u.toString());
+  return { ok: true };
+});
+
+// ---------------- Oyna ----------------
+function windowBounds() {
+  const saved = getSettings().bounds;
+  const base = { width: 1280, height: 840 };
+  if (!saved || typeof saved.width !== 'number') return base;
+  const visible = screen.getAllDisplays().some((d) => {
+    const a = d.workArea;
+    return saved.x >= a.x - 50 && saved.y >= a.y - 50 && saved.x < a.x + a.width - 100 && saved.y < a.y + a.height - 100;
+  });
+  return visible ? { x: saved.x, y: saved.y, width: Math.max(420, saved.width), height: Math.max(560, saved.height) } : { width: saved.width, height: saved.height };
+}
+
+function openExternalSafe(url) {
+  try {
+    const u = new URL(url);
+    if (EXTERNAL_PROTOCOLS.has(u.protocol)) osShell.openExternal(u.toString());
+  } catch {}
+}
+
+function guardNavigation(event, url) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    event.preventDefault();
+    return;
+  }
+  if (u.protocol === 'file:' && url.includes(path.join(__dirname, 'offline.html').replace(/\\/g, '/'))) return;
+  if (ALLOWED_ORIGINS.has(u.origin)) return;
+  event.preventDefault();
+  // Google ichki oynada kirishga ruxsat bermaydi — tizim brauzeri orqali kiramiz.
+  if (/(^|\.)accounts\.google\.com$/.test(u.hostname) || /\/api\/auth\/signin\/google/.test(u.pathname)) {
+    mainWindow?.loadURL(`${SITE}/desktop/kirish`);
+    return;
+  }
+  openExternalSafe(url);
+}
+
+function setupSession() {
+  const ses = session.defaultSession;
+  const originOf = (u) => {
+    try {
+      return new URL(u).origin;
+    } catch {
+      return '';
+    }
+  };
+  ses.setPermissionRequestHandler((wc, permission, callback, details) => {
+    const origin = originOf(details?.requestingUrl || wc.getURL());
+    if (permission === 'pointerLock' || permission === 'fullscreen') return callback(true);
+    if (!ALLOWED_ORIGINS.has(origin)) return callback(false);
+    if (permission === 'media') {
+      const types = details?.mediaTypes || [];
+      return callback(types.length > 0 && types.every((t) => t === 'audio'));
+    }
+    callback(['notifications', 'clipboard-sanitized-write', 'speaker-selection'].includes(permission));
+  });
+  ses.setPermissionCheckHandler((wc, permission, requestingOrigin) => {
+    if (permission === 'pointerLock' || permission === 'fullscreen') return true;
+    if (!ALLOWED_ORIGINS.has(requestingOrigin)) return false;
+    return ['notifications', 'clipboard-sanitized-write', 'media', 'speaker-selection'].includes(permission);
+  });
+  ses.on('will-download', (event, item) => {
+    const dir = path.join(app.getPath('downloads'), 'ToshkentGPT');
+    fs.mkdirSync(dir, { recursive: true });
+    const ext = path.extname(item.getFilename());
+    const base = path.basename(item.getFilename(), ext).replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-') || 'fayl';
+    let target = path.join(dir, `${base}${ext}`);
+    for (let i = 2; fs.existsSync(target); i++) target = path.join(dir, `${base} (${i})${ext}`);
+    item.setSavePath(target);
+    item.once('done', (e, state) => {
+      if (state !== 'completed') return;
+      if (Notification.isSupported()) {
+        const n = new Notification({ title: 'Yuklab olindi', body: `${path.basename(target)} — Yuklamalar/ToshkentGPT papkasida. Koʻrish uchun bosing.` });
+        n.on('click', () => shell.showItemInFolder(target));
+        n.show();
+      }
+    });
+  });
+}
+
+function buildMenu() {
+  const isMac = process.platform === 'darwin';
+  const go = (p) => () => mainWindow?.loadURL(`${SITE}${p}`);
+  const template = [
+    ...(isMac
+      ? [
+          {
+            label: 'ToshkentGPT',
+            submenu: [{ role: 'about', label: 'ToshkentGPT haqida' }, { type: 'separator' }, { role: 'hide', label: 'Yashirish' }, { role: 'hideOthers', label: 'Boshqalarini yashirish' }, { role: 'unhide', label: 'Hammasini koʻrsatish' }, { type: 'separator' }, { role: 'quit', label: 'Chiqish' }],
+          },
+        ]
+      : []),
+    {
+      label: 'Tahrirlash',
+      submenu: [
+        { role: 'undo', label: 'Bekor qilish' },
+        { role: 'redo', label: 'Qaytarish' },
+        { type: 'separator' },
+        { role: 'cut', label: 'Kesish' },
+        { role: 'copy', label: 'Nusxa olish' },
+        { role: 'paste', label: 'Qoʻyish' },
+        { role: 'selectAll', label: 'Hammasini tanlash' },
+      ],
+    },
+    {
+      label: 'Koʻrinish',
+      submenu: [
+        { label: 'Chat', accelerator: 'CmdOrCtrl+1', click: go('/') },
+        { label: 'Code', accelerator: 'CmdOrCtrl+2', click: go('/code') },
+        { label: 'Kompyuter yordamchisi', accelerator: 'CmdOrCtrl+3', click: go('/code?rejim=kompyuter') },
+        { type: 'separator' },
+        { role: 'reload', label: 'Yangilash' },
+        { role: 'resetZoom', label: 'Asl oʻlcham' },
+        { role: 'zoomIn', label: 'Kattalashtirish' },
+        { role: 'zoomOut', label: 'Kichiklashtirish' },
+        { type: 'separator' },
+        { role: 'togglefullscreen', label: 'Toʻliq ekran' },
+        ...(IS_DEV ? [{ role: 'toggleDevTools' }] : []),
+      ],
+    },
+    {
+      label: 'Papkalar',
+      submenu: [
+        { label: 'ToshkentGPT papkasini ochish', click: () => (getRunner().ensureWorkspace(), shell.openPath(WORKSPACE)) },
+        { label: 'Amallar jurnali', click: () => shell.openPath(getRunner().auditFile) },
+        { label: 'Yuklab olinganlar', click: () => shell.openPath(path.join(app.getPath('downloads'), 'ToshkentGPT')) },
+      ],
+    },
+    { role: 'windowMenu', label: 'Oyna' },
+    {
+      label: 'Yordam',
+      submenu: [
+        { label: 'Yordam markazi', click: () => openExternalSafe(`${SITE}/yordam`) },
+        { label: 'Yangi versiyani tekshirish', click: () => checkForUpdate(true) },
+        { type: 'separator' },
+        { label: `Versiya ${app.getVersion()}`, enabled: false },
+      ],
+    },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+function createWindow() {
+  const bounds = windowBounds();
+  mainWindow = new BrowserWindow({
+    ...bounds,
+    minWidth: 380,
+    minHeight: 560,
+    show: false,
+    title: 'ToshkentGPT',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0A0A0B' : '#F6F5F2',
+    autoHideMenuBar: process.platform !== 'darwin',
+    icon: path.join(__dirname, 'assets', 'icon.png'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      spellcheck: false,
+    },
+  });
+  if (getSettings().maximized) mainWindow.maximize();
+
+  const wc = mainWindow.webContents;
+  wc.on('will-navigate', guardNavigation);
+  wc.on('will-redirect', (event, url, isInPlace, isMainFrame) => {
+    if (isMainFrame) guardNavigation(event, url);
+  });
+  wc.setWindowOpenHandler(({ url }) => {
+    let u;
+    try {
+      u = new URL(url);
+    } catch {
+      return { action: 'deny' };
+    }
+    if (/(^|\.)accounts\.google\.com$/.test(u.hostname)) {
+      mainWindow?.loadURL(`${SITE}/desktop/kirish`);
+      return { action: 'deny' };
+    }
+    openExternalSafe(url);
+    return { action: 'deny' };
+  });
+  wc.on('did-fail-load', (event, code, desc, url, isMainFrame) => {
+    if (!isMainFrame || code === -3 || String(url).startsWith('file:')) return;
+    mainWindow?.loadFile(path.join(__dirname, 'offline.html'), { query: { u: url && url.startsWith(SITE_ORIGIN) ? url : SITE } });
+  });
+  wc.on('render-process-gone', () => setTimeout(() => mainWindow && !mainWindow.isDestroyed() && mainWindow.reload(), 800));
+
+  mainWindow.once('ready-to-show', () => mainWindow?.show());
+  const saveBounds = () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const maximized = mainWindow.isMaximized();
+    saveSettings({ maximized, ...(maximized || mainWindow.isMinimized() ? {} : { bounds: mainWindow.getBounds() }) });
+  };
+  mainWindow.on('close', saveBounds);
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+
+  mainWindow.loadURL(SITE);
+}
+
+// ---------------- Yangilanish ----------------
+function newer(a, b) {
+  const pa = String(a).split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = String(b).split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
+  return false;
+}
+
+async function checkForUpdate(manual = false) {
+  try {
+    const res = await net.fetch(`${SITE}/api/desktop/latest`, { cache: 'no-store' });
+    const j = await res.json();
+    if (j?.version && newer(j.version, app.getVersion())) {
+      if (manual) {
+        const r = await dialog.showMessageBox(mainWindow, { type: 'info', message: `Yangi versiya bor: ${j.version}`, detail: `Sizda ${app.getVersion()} oʻrnatilgan.`, buttons: ['Yuklab olish', 'Keyinroq'], defaultId: 0, cancelId: 1 });
+        if (r.response === 0) openExternalSafe(`${SITE}/yuklab-olish`);
+      } else if (Notification.isSupported()) {
+        const n = new Notification({ title: 'ToshkentGPT yangilandi', body: `Yangi versiya ${j.version} — yuklab olish uchun bosing.` });
+        n.on('click', () => openExternalSafe(`${SITE}/yuklab-olish`));
+        n.show();
+      }
+    } else if (manual) {
+      await dialog.showMessageBox(mainWindow, { type: 'info', message: 'Sizda eng yangi versiya', detail: `ToshkentGPT ${app.getVersion()}`, buttons: ['Yaxshi'] });
+    }
+  } catch {
+    if (manual) await dialog.showMessageBox(mainWindow, { type: 'warning', message: 'Tekshirib boʻlmadi', detail: 'Internet aloqasini tekshirib, keyinroq urinib koʻring.', buttons: ['Yaxshi'] });
+  }
+}
+
+// ---------------- Hayot sikli ----------------
+if (GOT_LOCK) {
+  app.on('second-instance', () => {
+    if (!mainWindow) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  });
+
+  app.on('web-contents-created', (event, contents) => {
+    contents.on('will-attach-webview', (e) => e.preventDefault());
+  });
+
+  app.whenReady().then(() => {
+    setupSession();
+    buildMenu();
+    createWindow();
+    if (!IS_TEST) setTimeout(() => checkForUpdate(false), 15000);
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  });
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit();
+  });
+}

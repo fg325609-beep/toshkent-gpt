@@ -1,0 +1,95 @@
+# ============================================================
+# v3.0.0: ToshkentGPT kompyuter ilovasini (desktop/) avtomatik yig'ish.
+#
+# main'ga desktop/ papkasidagi o'zgarish push qilinsa (yoki Actions
+# sahifasida "Run workflow" bosilsa) — Windows, macOS va Linux uchun
+# o'rnatish fayllari yig'iladi va repo'ning Releases bo'limiga
+# "desktop-v<versiya>" nomi bilan qo'yiladi. Sayt (/yuklab-olish) ularni
+# o'sha yerdan beradi. Hech qanday qo'shimcha sozlama yoki kalit kerak emas
+# (GitHub'ning o'z GITHUB_TOKEN'i ishlatiladi).
+# Yangi versiya chiqarish: desktop/package.json dagi "version" ni oshiring.
+# ============================================================
+name: Kompyuter ilovasi
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/desktop.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Yig'ish (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            args: --win nsis --x64
+          - name: macOS
+            os: macos-latest
+            args: --mac dmg --arm64 --x64
+          - name: Linux
+            os: ubuntu-latest
+            args: --linux AppImage deb --x64
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - name: Tezkor testlar
+        if: matrix.os == 'ubuntu-latest'
+        run: npm test
+      - name: O'rnatish faylini yig'ish
+        run: npx electron-builder ${{ matrix.args }} --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.os }}
+          if-no-files-found: error
+          path: |
+            desktop/dist/ToshkentGPT-Setup.exe
+            desktop/dist/ToshkentGPT-mac-*.dmg
+            desktop/dist/ToshkentGPT-linux-*.AppImage
+            desktop/dist/ToshkentGPT-linux-*.deb
+
+  release:
+    name: Releases'ga qo'yish
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Reliz
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          VERSION=$(node -p "require('./desktop/package.json').version")
+          TAG="desktop-v$VERSION"
+          ls -la out
+          NOTES="ToshkentGPT kompyuter ilovasi $VERSION. Yuklab olish: https://www.toshkentgpt.uz/yuklab-olish"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" out/* --clobber
+          else
+            gh release create "$TAG" out/* --title "ToshkentGPT $VERSION — kompyuter ilovasi" --notes "$NOTES" --target "$GITHUB_SHA" --latest
+          fi
