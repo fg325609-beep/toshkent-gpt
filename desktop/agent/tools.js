@@ -12,6 +12,8 @@
 //   v1.1.0:              analyze_data (fayl kompyuterda tahlil qilinadi, AI'ga
 //                        faqat qisqa xulosa boradi), remember / recall
 //                        (kompyuterdagi shifrlangan xotira)
+//   v1.3.0:              computer (ekranni ko'rish va boshqarish — screen.js),
+//                        clipboard, screen_effect (ekran ustida qor va h.k.)
 //
 // v1.1.0: birinchi ishga tushirishda foydalanuvchi qaysi papkalarga ruxsat
 // berganini tanlaydi (settings.allowedRoots) — AI fayl asboblari faqat
@@ -32,9 +34,11 @@ const { listApps, findApp, launchApp } = require('./apps');
 const { systemInfo } = require('./sysinfo');
 const { createAgents } = require('./agents');
 const { analyzeFile, ANALYZE_EXT } = require('./analyze');
+const { createScreen } = require('./screen');
+const { createEffects } = require('./effects');
 
 const REMEMBER = 'Shu vazifada bu turdagi amallar uchun qayta soʻramaslik';
-const READ_ONLY = new Set(['system_info', 'list_apps', 'list_dir', 'find_files', 'list_agents', 'notify', 'recall']);
+const READ_ONLY = new Set(['system_info', 'list_apps', 'list_dir', 'find_files', 'list_agents', 'notify', 'recall', 'screen_effect']);
 
 const SETTINGS_PAGES = {
   win32: {
@@ -138,7 +142,7 @@ function globToRegex(p) {
   return new RegExp(`^${esc}$`, 'i');
 }
 
-function createToolRunner({ app, shell, screen, Notification, approver, getSettings, workspace, platform = process.platform, testMode = false, protectedDirs = [], onActivity, memory = null }) {
+function createToolRunner({ app, shell, screen, Notification, approver, getSettings, workspace, platform = process.platform, testMode = false, protectedDirs = [], onActivity, memory = null, electron = null, getWindow = () => null, onStopped }) {
   const agents = createAgents({ workspace, platform, testMode });
   const grants = new Map(); // taskId -> Set(category)
   const running = new Map(); // taskId -> Set(AbortController)
@@ -154,6 +158,24 @@ function createToolRunner({ app, shell, screen, Notification, approver, getSetti
       return Array.isArray(r) ? r : null;
     },
   };
+
+  // v1.3.0: ekran, sichqoncha, klaviatura va ekran ustidagi effektlar.
+  const screenCtl = electron
+    ? createScreen({
+        electron,
+        getWindow,
+        approver,
+        platform,
+        testMode,
+        audit: (...a) => audit(...a),
+        onStop: (taskId) => {
+          audit(taskId, 'computer', 'TOʻXTATILDI');
+          abortAll(taskId);
+          onStopped?.(taskId);
+        },
+      })
+    : null;
+  const effects = electron ? createEffects({ electron, platform }) : null;
 
   function ensureWorkspace() {
     for (const d of ['', 'projects', 'agents', 'logs']) fs.mkdirSync(path.join(workspace, d), { recursive: true });
@@ -538,6 +560,29 @@ function createToolRunner({ app, shell, screen, Notification, approver, getSetti
       const items = memory.relevant(str(query, 300), { limit: Math.min(20, Math.max(1, Number(limit) || 8)), maxChars: 4000 });
       return { items: items.map((it) => ({ text: it.text, kind: it.kind, date: new Date(it.updatedAt).toISOString().slice(0, 10) })) };
     },
+
+    // v1.3.0
+    async computer(args, c) {
+      if (!screenCtl) throw new Error('Ekran boshqaruvi mavjud emas');
+      return screenCtl.computer(args, c);
+    },
+
+    async clipboard(args, c) {
+      if (!screenCtl) throw new Error('Bufer mavjud emas');
+      return screenCtl.clipboard(args, c);
+    },
+
+    async screen_effect(args) {
+      if (!effects) throw new Error('Effektlar mavjud emas');
+      return effects.run(args);
+    },
+  };
+
+  /** Jurnal uchun: yozilgan matnning o'zi emas, faqat uzunligi saqlanadi. */
+  const forLog = (name, args) => {
+    const a = { ...(args || {}) };
+    if ((name === 'computer' && a.action === 'type') || name === 'clipboard') a.text = `(${String(a.text || '').length} belgi)`;
+    return JSON.stringify(a).slice(0, 200);
   };
 
   /** Bitta asbobni ishga tushiradi. Natija: { ok, result } yoki { ok:false, error, denied?, blocked? } */
@@ -553,13 +598,13 @@ function createToolRunner({ app, shell, screen, Notification, approver, getSetti
     try {
       const out = await fn(args && typeof args === 'object' ? args : {}, { taskId: id, signal: ctrl.signal });
       if (out && out.ok === false) {
-        if (out.denied) audit(id, name, 'DENIED', JSON.stringify(args || {}).slice(0, 200));
+        if (out.denied) audit(id, name, 'DENIED', forLog(name, args));
         return out;
       }
       if (ctrl.signal.aborted) return { ok: false, error: 'Toʻxtatildi', cancelled: true };
       // Har bir amal (ko'rish ham) jurnalga yoziladi — AI nimaga qaraganini foydalanuvchi ko'ra oladi.
       if (!['run_command', 'create_agent', 'remove_agent', 'run_agent'].includes(name)) {
-        audit(id, name, READ_ONLY.has(name) ? 'koʻrish' : 'ok', JSON.stringify(args || {}).slice(0, 200));
+        audit(id, name, READ_ONLY.has(name) || (name === 'computer' && ['screenshot', 'zoom', 'wait'].includes(args?.action)) ? 'koʻrish' : 'ok', forLog(name, args));
       }
       return { ok: true, result: out };
     } catch (err) {
@@ -571,7 +616,7 @@ function createToolRunner({ app, shell, screen, Notification, approver, getSetti
     }
   }
 
-  function cancel(taskId) {
+  function abortAll(taskId) {
     const set = running.get(String(taskId));
     if (!set) return false;
     for (const c of set) c.abort();
@@ -579,12 +624,25 @@ function createToolRunner({ app, shell, screen, Notification, approver, getSetti
     return true;
   }
 
+  /** Vazifa to'xtatildi yoki tugadi: kutayotgan amallar bekor, ekran ruxsati ham tugaydi. */
+  function cancel(taskId) {
+    const had = abortAll(taskId);
+    screenCtl?.end(String(taskId));
+    return had;
+  }
+
   /** v1.2.0: sahifa almashganda — barcha kutib turgan amallar (ruxsat oynalari ham yopiladi). */
   function cancelAll() {
     for (const id of [...running.keys()]) cancel(id);
+    screenCtl?.endAll();
   }
 
-  return { run, cancel, cancelAll, agents, ensureWorkspace, toolNames: Object.keys(tools), auditFile };
+  function shutdown() {
+    effects?.stop();
+    screenCtl?.shutdown();
+  }
+
+  return { run, cancel, cancelAll, shutdown, agents, ensureWorkspace, toolNames: Object.keys(tools), auditFile };
 }
 
 module.exports = { createToolRunner, SETTINGS_PAGES };

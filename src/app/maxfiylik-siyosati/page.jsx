@@ -70,11 +70,21 @@ export default function MaxfiylikSiyosatiPage() {
         <h2 id="uchinchi">3. Uchinchi tomon xizmatlari</h2>
         <ul>
           <li><strong>Google</strong> — hisobga kirish; <strong>Google Gemini AI</strong> — suhbat, rasm, ovoz va fayl tahlili;</li>
+          <li><strong>Anthropic (Claude AI)</strong> — Kod boʻlimidagi vazifalar va zaxira javoblar uchun; siz ruxsat bergan vazifada ekran rasmi ham AI’ga yuboriladi, lekin bizda saqlanmaydi;</li>
           <li><strong>Upstash (Redis)</strong> — maʼlumotlarni saqlash; <strong>Vercel</strong> — hosting va fayl ombori;</li>
           <li><strong>Payme, Click</strong> — onlayn toʻlovlar (ularning oʻz maxfiylik siyosatlari amal qiladi);</li>
           <li><strong>Telegram</strong> — botni ulasangiz, xabar almashish uchun;</li>
           <li><strong>Zaxira AI serverlari</strong> (masalan Groq) — asosiy AI vaqtincha ishlamay qolganda faqat matnli savolingizni qayta ishlash uchun.</li>
         </ul>
+
+        <h2 id="ulangan">Ulangan xizmatlar (Gmail, Google Calendar, Google Drive, Notion)</h2>
+        <p>
+          Bu xizmatlarni faqat oʻzingiz ulaysiz. Xat, tadbir va hujjatlar siz bergan vazifani bajarish uchungina oʻqiladi: javob tayyorlash uchun AI’ga yuboriladi,
+          bizning serverda saqlanmaydi, reklama uchun ishlatilmaydi va umumiy AI modellarini oʻqitishga berilmaydi. Ruxsat kaliti shifrlab saqlanadi;{' '}
+          <Link href="/xizmatlar">Ulangan xizmatlar</Link> sahifasida uzsangiz, darhol oʻchiriladi. ToshkentGPT Google API’dan olgan maʼlumotlarni{' '}
+          <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noreferrer">Google API Services User Data Policy</a>, jumladan
+          Limited Use talablariga muvofiq ishlatadi.
+        </p>
 
         <h2 id="nazorat">4. Maʼlumotlaringizni nazorat qilish</h2>
         <p>

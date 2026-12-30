@@ -1,11 +1,11 @@
-import { GoogleGenAI } from '@google/genai';
 import { auth } from '@/auth';
-import { PLANS } from '@/app/plans';
 import { getRedis } from '../_lib/redis';
 import { recordEvent } from '../_lib/stats';
 import { codeAccess, takeTaskSlot, usageKey } from '../_lib/code-access';
 import { isUserBlocked, containsProfanity } from '../_lib/moderation';
-import { withRetry, friendlyAiError, retryStatusText, modelForPlan, thinkingLevelForPlan, MAX_OUTPUT_TOKENS } from '../_lib/ai-generation';
+import { friendlyAiError, retryStatusText } from '../_lib/ai-generation';
+import { anyAiConfigured, writeLong } from '../_lib/ai-router';
+import { offeredServices } from '../_lib/connect';
 import { codeSystemPrompt, codeUserPrompt } from '../_lib/code-prompt';
 import { memoryBlock } from '../_lib/agent-prompt';
 import { CODE_MAX_HTML, CODE_MAX_PROMPT, normalizeAspect, normalizeDuration, extractHtml, titleFromHtml } from '@/lib/code-studio';
@@ -27,21 +27,19 @@ import { CODE_MAX_HTML, CODE_MAX_PROMPT, normalizeAspect, normalizeDuration, ext
 export const maxDuration = 300;
 export const dynamic = 'force-dynamic';
 
-const API_KEY = process.env.GEMINI_API_KEY;
-
 export async function GET() {
   const session = await auth();
   const email = session?.user?.email;
   if (!email) return Response.json({ signedIn: false, enabled: true, allowed: false, planId: 'lite', limit: 0, used: 0, remaining: 0 });
   const a = await codeAccess(email);
-  return Response.json({ signedIn: true, ...a, remaining: Math.max(0, a.limit - a.used) });
+  return Response.json({ signedIn: true, ...a, remaining: Math.max(0, a.limit - a.used), services: offeredServices().length > 0 });
 }
 
 export async function POST(req) {
   const session = await auth();
   const email = session?.user?.email;
   if (!email) return Response.json({ error: 'Avval tizimga kiring.' }, { status: 401 });
-  if (!API_KEY) return Response.json({ error: "Server sozlamasida xato (API kalit). Admin bilan bog'laning." }, { status: 503 });
+  if (!anyAiConfigured()) return Response.json({ error: "Server sozlamasida xato (API kalit). Admin bilan bog'laning." }, { status: 503 });
 
   const access = await codeAccess(email);
   if (!access.enabled) return Response.json({ error: 'Kod boʻlimi vaqtincha oʻchirilgan.' }, { status: 503 });
@@ -97,16 +95,9 @@ export async function POST(req) {
     await redis.decr(key).catch(() => {});
   };
 
-  const ai = new GoogleGenAI({ apiKey: API_KEY });
-  const model = process.env.GEMINI_MODEL_CODE || modelForPlan(PLANS[access.planId]);
-  const contents = codeUserPrompt({ kind, prompt, aspect, duration, baseHtml, error });
-  const config = {
-    // v3.1.0: kompyuter xotirasidan mos eslatmalar (ilova yuboradi) — qisqartirilib, "ma'lumot" sifatida.
-    systemInstruction: codeSystemPrompt({ aspect, duration }) + memoryBlock(body?.memory),
-    maxOutputTokens: MAX_OUTPUT_TOKENS,
-    thinkingConfig: { thinkingLevel: thinkingLevelForPlan(access.planId) },
-    abortSignal: req.signal,
-  };
+  const contents = [{ role: 'user', parts: [{ text: codeUserPrompt({ kind, prompt, aspect, duration, baseHtml, error }) }] }];
+  // v3.1.0: kompyuter xotirasidan mos eslatmalar (ilova yuboradi) — qisqartirilib, "ma'lumot" sifatida.
+  const system = codeSystemPrompt({ aspect, duration }) + memoryBlock(body?.memory);
 
   const enc = new TextEncoder();
   const t0 = Date.now();
@@ -124,28 +115,34 @@ export async function POST(req) {
       // Model "o'ylayotgan" paytda ham ulanish uzilmasin.
       const ping = setInterval(() => send({ type: 'ping', s: Math.round((Date.now() - t0) / 1000) }), 8000);
       let full = '';
-      let usedModel = model;
+      let usedModel = '';
       try {
         send({ type: 'status', text: baseHtml ? (error ? 'Xatoni tuzatyapman…' : 'Oʻzgartiryapman…') : 'AI oʻylayapti…' });
-        const res = await withRetry(
-          async (m) => {
-            usedModel = m;
-            return ai.models.generateContentStream({ model: m, contents, config });
-          },
-          { model, onRetry: (info) => send({ type: 'status', text: retryStatusText(info) }) }
-        );
         let started = false;
-        for await (const chunk of res) {
-          const piece = chunk?.text || '';
-          if (!piece) continue;
-          if (!started) {
-            started = true;
-            send({ type: 'status', text: 'Sahna yigʻilyapti…' });
-          }
-          full += piece;
-          send({ type: 'delta', text: piece });
-          if (full.length > CODE_MAX_HTML * 1.5) break;
-        }
+        const r = await writeLong({
+          system,
+          contents,
+          planId: access.planId,
+          signal: req.signal,
+          maxChars: CODE_MAX_HTML * 1.5,
+          budgetMs: (maxDuration - 20) * 1000,
+          onStatus: (info) => send({ type: 'status', text: retryStatusText(info) }),
+          // Birinchi AI yarim yo'lda to'xtadi — ikkinchisi boshidan yozadi.
+          onReset: () => {
+            full = '';
+            started = false;
+            send({ type: 'reset' });
+          },
+          onText: (piece) => {
+            if (!started) {
+              started = true;
+              send({ type: 'status', text: 'Sahna yigʻilyapti…' });
+            }
+            full += piece;
+            send({ type: 'delta', text: piece });
+          },
+        });
+        usedModel = r.model;
         const html = extractHtml(full);
         if (!html) throw new Error('EMPTY_CODE');
         send({ type: 'done', html, title: titleFromHtml(html), model: usedModel, ms: Date.now() - t0 });

@@ -5,6 +5,7 @@
 // Sayt faqat shu funksiyalarni chaqira oladi; har bir o'zgartiruvchi
 // amal baribir asosiy jarayonda kompyuter oynasi orqali so'raladi.
 // v1.1.0: lokal AI (kod va rasm), shifrlangan xotira, ruxsatlar oynasi.
+// v1.3.0: ekranni ko'rish/boshqarish va effektlar — alohida ko'prik emas, o'sha `tool` orqali.
 // ============================================================
 
 const { contextBridge, ipcRenderer } = require('electron');
@@ -39,6 +40,16 @@ contextBridge.exposeInMainWorld('tgDesktop', {
   settings: {
     get: () => ipcRenderer.invoke('tg:settings:get'),
     set: (patch) => ipcRenderer.invoke('tg:settings:set', patch),
+  },
+  /** v1.3.0: foydalanuvchi ekrandagi «Toʻxtatish»ni bossa — cb({ taskId }). */
+  onStopped: (cb) => {
+    const l = (_e, d) => {
+      try {
+        cb(d);
+      } catch {}
+    };
+    ipcRenderer.on('tg:stopped', l);
+    return () => ipcRenderer.removeListener('tg:stopped', l);
   },
   open: (what) => ipcRenderer.invoke('tg:open', what),
   openExternal: (url) => ipcRenderer.invoke('tg:open-external', url),

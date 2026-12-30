@@ -5,9 +5,20 @@
 // oynasida foydalanuvchiga ko'rsatiladi (page.jsx'da localStorage bilan
 // solishtirib, versiya oshgan bo'lsa avtomatik chiqadi).
 // ============================================================
-export const APP_VERSION = '3.2.0';
+export const APP_VERSION = '3.3.0';
+/** Shu versiyada «Nimalar yangilandi?» oynasi o'zi ochilmaydi (roʻyxat Sozlamalarda turadi). */
+export const QUIET_VERSION = '3.3.0';
  
 export const CHANGELOG = [
+  {
+    version: '3.3.0',
+    items: [
+      '⚡️ Kod boʻlimi tezroq va barqarorroq: AI javobi kechiksa, ish uzilib qolmaydi',
+      '🔌 Gmail, Google Calendar, Google Drive va Notion’ni ulash mumkin («Ulangan xizmatlar»)',
+      '💻 Kompyuter ilovasi yangilandi (1.3.0)',
+      '🔧 Tuzatildi: «Server javob bermadi» xatosi, kompyuter modeli koʻrinmasligi',
+    ],
+  },
   {
     version: '3.2.0',
     items: [

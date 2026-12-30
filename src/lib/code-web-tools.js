@@ -36,7 +36,7 @@ export function webEnv(folderName = '') {
   const osName = ios ? 'iOS' : android ? 'Android' : /Win/i.test(plat + ua) ? 'Windows' : /Mac/i.test(plat + ua) ? 'macOS' : /CrOS/.test(ua) ? 'ChromeOS' : /Linux|X11/i.test(plat + ua) ? 'Linux' : '';
   const browser = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /YaBrowser/.test(ua) ? 'Yandex' : /Firefox|FxiOS/.test(ua) ? 'Firefox' : /Chrome|CriOS/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : '';
   const mobile = ios || android;
-  return { platform: 'web', osName, browser, mobile, folder: folderName, caps: ['visual', ...(canPickFolder() && !mobile ? ['folder'] : [])] };
+  return { platform: 'web', osName, browser, mobile, folder: folderName, caps: ['visual', 'net', 'connect', ...(canPickFolder() && !mobile ? ['folder'] : [])] };
 }
 
 // ---------------- Yo'llar ----------------

@@ -3,6 +3,9 @@ import { isAdminEmail } from '../../_lib/admin';
 import { getRedis } from '../../_lib/redis';
 import { APP_VERSION } from '@/lib/version';
 import { elevenAccount } from '../../_lib/elevenlabs';
+import { aiCostSummary } from '../../_lib/ai-cost';
+import { CLAUDE_FAST } from '../../_lib/claude';
+import { googleConnectState } from '../../_lib/connect/google';
 
 // ============================================================
 // Tizim holati — admin panelidagi "Tizim holati" bo'limi uchun JONLI
@@ -80,6 +83,27 @@ async function checkElevenLabs() {
     used: acc.used,
     limit: acc.limit,
   };
+}
+
+// v3.3.0: Claude — modellar ro'yxatini so'rash bepul (token sarflanmaydi).
+async function checkClaude() {
+  const key = process.env.ANTHROPIC_API_KEY;
+  if (!key) return { ok: false, configured: false, detail: 'ANTHROPIC_API_KEY sozlanmagan — Kod boʻlimi Gemini bilan ishlaydi' };
+  const base = (process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\/+$/, '');
+  const res = await fetch(`${base}/v1/models/${encodeURIComponent(CLAUDE_FAST)}`, {
+    headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+    signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
+    cache: 'no-store',
+  });
+  if (res.status === 401 || res.status === 403) return { ok: false, detail: 'Claude kaliti notoʻgʻri yoki oʻchirilgan' };
+  if (!res.ok) throw new Error(`Claude ${res.status} qaytardi`);
+  const j = await res.json().catch(() => null);
+  return { ok: true, detail: `API ishlayapti · ${j?.display_name || CLAUDE_FAST}` };
+}
+
+function checkConnect() {
+  const g = googleConnectState();
+  return { ok: g.ok, configured: g.configured, detail: g.detail };
 }
 
 async function checkRedis() {
@@ -173,6 +197,9 @@ function checkCron() {
 
 // Qaysi ixtiyoriy sozlamalar mavjud — FAQAT true/false, qiymat emas.
 const ENV_FLAGS = [
+  'ANTHROPIC_API_KEY',
+  'GOOGLE_CONNECT_CLIENT_ID',
+  'GOOGLE_CONNECT_CLIENT_SECRET',
   'GEMINI_API_KEY',
   'GEMINI_MODEL',
   'GEMINI_MODEL_LITE',
@@ -223,8 +250,10 @@ export async function GET() {
   }
 
   const t0 = Date.now();
-  const [gemini, redis, blob, worker, telegram, elevenlabs] = await Promise.all([
+  const [gemini, claude, aiCost, redis, blob, worker, telegram, elevenlabs] = await Promise.all([
     timed(checkGemini),
+    timed(checkClaude),
+    aiCostSummary(),
     timed(checkRedis),
     timed(checkBlob),
     timed(checkWorker),
@@ -239,8 +268,10 @@ export async function GET() {
     {
       at: new Date().toISOString(),
       totalMs: Date.now() - t0,
+      aiCost,
       checks: {
         gemini,
+        claude,
         redis,
         blob,
         worker,
@@ -249,6 +280,7 @@ export async function GET() {
         auth: { ms: 0, ...checkAuth() },
         push: { ms: 0, ...checkPush() },
         cron: { ms: 0, ...checkCron() },
+        connect: { ms: 0, ...checkConnect() },
       },
       env,
       version: APP_VERSION,

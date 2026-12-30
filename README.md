@@ -58,7 +58,9 @@ Ishlashi uchun kamida shular kerak (`.env.local`):
 
 | Oʻzgaruvchi | Nima uchun |
 |---|---|
-| `GEMINI_API_KEY` | Barcha AI funksiyalar |
+| `GEMINI_API_KEY` | Chat, rasm, ovoz va internetdan qidirish; Kod boʻlimi uchun zaxira |
+| `ANTHROPIC_API_KEY` | v3.3.0: Kod boʻlimining asosiy AI'si (Claude Haiku 5.5) va Chat uchun zaxira. Boʻlmasa Kod boʻlimi Gemini bilan ishlaydi |
+| `GOOGLE_CONNECT_CLIENT_ID`, `GOOGLE_CONNECT_CLIENT_SECRET` | v3.3.0: Gmail, Calendar, Drive'ni ulash. **Alohida** Google Cloud loyihasidan (kirish kaliti bilan bir xil boʻlmasin). Boʻlmasa bu xizmatlar koʻrinmaydi |
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `AUTH_SECRET` | Google orqali kirish (kirish majburiy — aks holda API'ni istalgan odam sarflashi mumkin) |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Tariflar, limitlar, profil, Telegram bogʻlash, admin. Bo'lmasa ham ishlaydi — hamma Lite, hech narsa saqlanmaydi |
 | `BLOB_READ_WRITE_TOKEN` | Katta fayl/video/audio yuklash (Vercel → Storage → Blob). Bo'lmasa faqat 3 MB gacha fayl ishlaydi |

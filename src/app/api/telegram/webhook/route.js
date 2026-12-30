@@ -32,6 +32,8 @@ import {
   downloadTelegramFile,
 } from '../../_lib/telegram';
 import { streamFreeLLM, hasFreeProviders, buildMessages } from '../../_lib/free-llm';
+import { chatWithClaude } from '../../_lib/ai-router';
+import { claudeConfigured } from '../../_lib/claude';
 import { polishForSpeech } from '../../_lib/tts';
 import { speakAs, VoiceError } from '../../_lib/voice';
 import { handlePaymentCallback } from '../../_lib/payments';
@@ -731,12 +733,15 @@ export async function POST(req) {
             throw err;
           }
         },
-        { model: MODEL }
+        { model: MODEL, attemptMs: 20_000, deadline: Date.now() + 28_000 }
       );
     } catch (geminiErr) {
       // Gemini kvotasi/serveri ishlamadi — rasm bo'lmasa tekin zaxira serverga o'tamiz.
-      if (attachment.image || !hasFreeProviders() || /SAFETY|blocked|PROHIBITED/i.test(String(geminiErr?.message))) throw geminiErr;
-      const fb = await streamFreeLLM({ messages: buildMessages(systemInstruction, [], userText), onDelta: (p) => (fullText += p) });
+      if (attachment.image || /SAFETY|blocked|PROHIBITED/i.test(String(geminiErr?.message))) throw geminiErr;
+      // v3.3.0: avval Claude, u ham bo'lmasa — tekin zaxira.
+      const viaClaude = claudeConfigured() ? await chatWithClaude({ system: systemInstruction, history: [], text: userText, budgetMs: 35_000 }).catch(() => null) : null;
+      if (!viaClaude && !hasFreeProviders()) throw geminiErr;
+      const fb = viaClaude || await streamFreeLLM({ messages: buildMessages(systemInstruction, [], userText), onDelta: (p) => (fullText += p) });
       fullText = fb.text || fullText;
     }
 

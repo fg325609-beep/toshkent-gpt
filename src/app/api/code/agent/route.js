@@ -1,51 +1,75 @@
-import { GoogleGenAI } from '@google/genai';
 import { auth } from '@/auth';
-import { PLANS } from '@/app/plans';
 import { getRedis } from '../../_lib/redis';
 import { recordEvent } from '../../_lib/stats';
 import { isUserBlocked, containsProfanity } from '../../_lib/moderation';
-import { withRetry, friendlyAiError, modelForPlan, thinkingLevelForPlan } from '../../_lib/ai-generation';
+import { friendlyAiError } from '../../_lib/ai-generation';
+import { agentStep, anyAiConfigured } from '../../_lib/ai-router';
 import { codeAccess, usageKey, agentStepsKey, agentTaskKey } from '../../_lib/code-access';
 import { agentToolsFor, computerSystemPrompt, sanitizeEnv } from '../../_lib/agent-prompt';
+import { userServices } from '../../_lib/connect';
 import { AGENT_MAX_CONTEXT, AGENT_MAX_STEPS } from '@/lib/code-studio';
 
 // ============================================================
 // Code bo'limi — AI'ning bitta "qadami".
 //
 // Klient (kompyuter ilovasi ichidagi yoki oddiy brauzerdagi sahifa) suhbatni yuboradi:
-//   { taskId, contents: [...], env: {platform, osName, ...} }
-// Server Gemini'dan keyingi qadamni so'raydi va QAYTARADI:
+//   { taskId, contents: [...], env: {platform, osName, ...}, v: 2 }
+// Server AI'dan (Claude yoki Gemini — ai-router.js) keyingi qadamni so'raydi:
 //   { content, calls: [{id,name,args}], text, done, step }
 // Asboblarni server emas — foydalanuvchi kompyuteri bajaradi (ruxsat
 // oynasi bilan), natijani functionResponse qilib keyingi so'rovda yuboradi.
-// content (thoughtSignature bilan) o'zgartirilmasdan qaytarilishi kerak.
+// content o'zgartirilmasdan qaytarilishi kerak.
+//
+// v3.3.0: "accept: application/x-ndjson" bo'lsa javob oqim bilan keladi —
+// {type:'ping'} qatorlari AI o'ylayotganda ulanishni ushlab turadi, oxirida
+// {type:'result', status, body}. Shu tufayli uzoq qadamda ham aloqa uzilmaydi.
 //
 // Limit: vazifa Code kunlik limitidan 1 ta oladi (birinchi qadamda);
 // har bir qadam alohida kunlik "qadamlar" chegarasiga kiradi.
 // ============================================================
 
-export const maxDuration = 120;
+export const maxDuration = 300;
 export const dynamic = 'force-dynamic';
 
-const API_KEY = process.env.GEMINI_API_KEY;
-const MAX_BODY = 900_000;
+const BUDGET_MS = 200_000;
+const MAX_BODY = 3_600_000; // ekran rasmlari bilan (Vercel chegarasi 4.5 MB)
+const MAX_TEXT = 900_000;
+const MAX_IMAGE = 1_400_000;
 const MAX_TURNS = AGENT_MAX_STEPS * 2 + 6;
 
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+
+/** Claude'ga xos qism: faqat o'ylash bloki (imzosi bilan) o'tadi. */
+function sanitizeClaude(c) {
+  if (!isObj(c)) return null;
+  if (c.type === 'thinking' && typeof c.signature === 'string' && c.signature.length < 300_000) return { type: 'thinking', thinking: String(c.thinking || '').slice(0, 100_000), signature: c.signature };
+  if (c.type === 'redacted_thinking' && typeof c.data === 'string' && c.data.length < 300_000) return { type: 'redacted_thinking', data: c.data };
+  return null;
+}
+
+function sanitizeResponse(r) {
+  if (!isObj(r)) return { result: String(r ?? '') };
+  const { image, screen, ...rest } = r;
+  const out = { ...rest };
+  if (isObj(image) && /^image\/(jpeg|png)$/.test(image.mime) && typeof image.data === 'string' && image.data.length <= MAX_IMAGE && /^[A-Za-z0-9+/=]+$/.test(image.data)) out.image = { mime: image.mime, data: image.data };
+  if (isObj(screen)) out.screen = { w: Math.min(8000, Math.max(1, Number(screen.w) || 1280)), h: Math.min(8000, Math.max(1, Number(screen.h) || 800)) };
+  return out;
+}
 
 function sanitizePart(p) {
   if (!isObj(p)) return null;
   const out = {};
   if (typeof p.text === 'string') out.text = p.text.slice(0, 24000);
   if (p.thought === true) out.thought = true;
+  const claude = sanitizeClaude(p.claude);
+  if (claude) out.claude = claude;
   if (typeof p.thoughtSignature === 'string' && p.thoughtSignature.length < 300_000) out.thoughtSignature = p.thoughtSignature;
   if (isObj(p.functionCall) && typeof p.functionCall.name === 'string') {
     out.functionCall = { name: p.functionCall.name.slice(0, 64), args: isObj(p.functionCall.args) ? p.functionCall.args : {} };
     if (typeof p.functionCall.id === 'string') out.functionCall.id = p.functionCall.id.slice(0, 128);
   }
   if (isObj(p.functionResponse) && typeof p.functionResponse.name === 'string') {
-    const r = p.functionResponse.response;
-    out.functionResponse = { name: p.functionResponse.name.slice(0, 64), response: isObj(r) ? r : { result: String(r ?? '') } };
+    out.functionResponse = { name: p.functionResponse.name.slice(0, 64), response: sanitizeResponse(p.functionResponse.response) };
     if (typeof p.functionResponse.id === 'string') out.functionResponse.id = p.functionResponse.id.slice(0, 128);
   }
   return Object.keys(out).length ? out : null;
@@ -71,37 +95,43 @@ const userTexts = (contents) =>
     .filter((p) => typeof p.text === 'string')
     .map((p) => p.text);
 
-export async function POST(req) {
+const reply = (body, status = 200) => ({ body, status });
+
+/** Tekshiruvlar va bitta AI qadami. Qaytaradi: { status, body }. */
+async function handle(req) {
   const session = await auth();
   const email = session?.user?.email;
-  if (!email) return Response.json({ error: 'Avval tizimga kiring.' }, { status: 401 });
-  if (!API_KEY) return Response.json({ error: "Server sozlamasida xato (API kalit). Admin bilan bog'laning." }, { status: 503 });
+  if (!email) return reply({ error: 'Avval tizimga kiring.' }, 401);
+  if (!anyAiConfigured()) return reply({ error: "Server sozlamasida xato (API kalit). Admin bilan bog'laning." }, 503);
 
   const access = await codeAccess(email);
-  if (!access.enabled || !access.computerEnabled) return Response.json({ error: 'Kod boʻlimi vaqtincha oʻchirilgan.' }, { status: 503 });
-  if (!access.allowed) {
-    return Response.json({ error: 'Kod boʻlimi Pro, Max va Ultra tariflarida ochiq.', requiresUpgrade: true, suggestedPlan: 'pro' }, { status: 402 });
-  }
-  if (await isUserBlocked(email)) return Response.json({ error: 'Hisobingiz vaqtincha cheklangan.' }, { status: 403 });
+  if (!access.enabled || !access.computerEnabled) return reply({ error: 'Kod boʻlimi vaqtincha oʻchirilgan.' }, 503);
+  if (!access.allowed) return reply({ error: 'Kod boʻlimi Pro, Max va Ultra tariflarida ochiq.', requiresUpgrade: true, suggestedPlan: 'pro' }, 402);
+  if (await isUserBlocked(email)) return reply({ error: 'Hisobingiz vaqtincha cheklangan.' }, 403);
 
   const raw = await req.text().catch(() => '');
-  if (raw.length > MAX_BODY) return Response.json({ error: 'Vazifa juda katta boʻlib ketdi — yangi vazifa sifatida davom ettiring.', tooLarge: true }, { status: 413 });
+  const tooLarge = reply({ error: 'Vazifa juda katta boʻlib ketdi — yangi vazifa sifatida davom ettiring.', tooLarge: true }, 413);
+  if (raw.length > MAX_BODY) return tooLarge;
   let body;
   try {
     body = JSON.parse(raw);
   } catch {
-    return Response.json({ error: 'Notoʻgʻri soʻrov.' }, { status: 400 });
+    return reply({ error: 'Notoʻgʻri soʻrov.' }, 400);
   }
   const taskId = String(body?.taskId || '');
-  if (!/^[\w-]{8,64}$/.test(taskId)) return Response.json({ error: 'Notoʻgʻri vazifa.' }, { status: 400 });
+  if (!/^[\w-]{8,64}$/.test(taskId)) return reply({ error: 'Notoʻgʻri vazifa.' }, 400);
   const contents = sanitizeContents(body?.contents);
-  if (!contents) return Response.json({ error: 'Notoʻgʻri soʻrov.' }, { status: 400 });
+  if (!contents) return reply({ error: 'Notoʻgʻri soʻrov.' }, 400);
+  let images = 0;
+  for (const c of contents) for (const p of c.parts) images += p.functionResponse?.response?.image?.data.length || 0;
+  if (raw.length - images > MAX_TEXT) return tooLarge;
   const texts = userTexts(contents);
-  if (!texts.length || !texts[0].trim()) return Response.json({ error: 'Vazifani yozing.' }, { status: 400 });
-  if (texts.some((t) => t.length > AGENT_MAX_CONTEXT)) return Response.json({ error: 'Vazifa matni juda uzun.' }, { status: 400 });
-  if (containsProfanity(texts[texts.length - 1])) return Response.json({ error: 'Soʻrovda nojoʻya soʻz bor — boshqacha yozib koʻring.' }, { status: 400 });
+  if (!texts.length || !texts.some((t) => t.trim())) return reply({ error: 'Vazifani yozing.' }, 400);
+  if (texts.some((t) => t.length > AGENT_MAX_CONTEXT)) return reply({ error: 'Vazifa matni juda uzun.' }, 400);
+  if (containsProfanity(texts[texts.length - 1])) return reply({ error: 'Soʻrovda nojoʻya soʻz bor — boshqacha yozib koʻring.' }, 400);
   const env = sanitizeEnv(body?.env);
-  const toolset = agentToolsFor(env);
+  const services = env.caps.includes('connect') ? await userServices(email) : null;
+  const toolset = agentToolsFor(env, services);
 
   // --- Limitlar (atomik) ---
   const redis = getRedis();
@@ -110,6 +140,9 @@ export async function POST(req) {
   let newTask = false;
   let used = access.used;
   const rollback = [];
+  const undo = async () => {
+    for (const f of [...rollback].reverse()) await f().catch(() => {});
+  };
   if (redis) {
     try {
       step = await redis.incr(taskKey);
@@ -120,22 +153,22 @@ export async function POST(req) {
       }
       if (step > AGENT_MAX_STEPS) {
         await redis.decr(taskKey);
-        return Response.json({ error: `Bu vazifa juda koʻp qadamga choʻzildi (${AGENT_MAX_STEPS} ta). Davomini yangi vazifa qilib yozing.`, stepLimit: true }, { status: 429 });
+        return reply({ error: `Bu vazifa juda koʻp qadamga choʻzildi (${AGENT_MAX_STEPS} ta). Davomini yangi vazifa qilib yozing.`, stepLimit: true }, 429);
       }
       const day = await redis.incr(agentStepsKey(email));
       rollback.push(() => redis.decr(agentStepsKey(email)));
       if (day === 1) await redis.expire(agentStepsKey(email), 2 * 24 * 60 * 60);
       if (day > access.stepLimit) {
-        for (const f of [...rollback].reverse()) await f().catch(() => {});
-        return Response.json({ error: `Bugungi limit tugadi (${access.stepLimit} qadam). Ertaga yana ochiladi.`, limitReached: true }, { status: 429 });
+        await undo();
+        return reply({ error: `Bugungi limit tugadi (${access.stepLimit} qadam). Ertaga yana ochiladi.`, limitReached: true }, 429);
       }
       if (newTask) {
         used = await redis.incr(usageKey(email));
         rollback.push(() => redis.decr(usageKey(email)));
         if (used === 1) await redis.expire(usageKey(email), 2 * 24 * 60 * 60);
         if (used > access.limit) {
-          for (const f of [...rollback].reverse()) await f().catch(() => {});
-          return Response.json({ error: `Bugungi limit tugadi (${access.limit} ta vazifa). Ertaga yana ochiladi.`, limit: access.limit, limitReached: true }, { status: 429 });
+          await undo();
+          return reply({ error: `Bugungi limit tugadi (${access.limit} ta vazifa). Ertaga yana ochiladi.`, limit: access.limit, limitReached: true }, 429);
         }
       }
     } catch (err) {
@@ -143,57 +176,39 @@ export async function POST(req) {
     }
   }
 
-  const ai = new GoogleGenAI({ apiKey: API_KEY });
-  const model = process.env.GEMINI_MODEL_AGENT || modelForPlan(PLANS[access.planId]);
-  const config = {
-    systemInstruction: computerSystemPrompt(env, body?.memory),
-    tools: toolset.tools,
-    toolConfig: { functionCallingConfig: { mode: 'AUTO' } },
-    thinkingConfig: { thinkingLevel: thinkingLevelForPlan(access.planId) },
-    maxOutputTokens: 16384,
-    abortSignal: req.signal,
-  };
   const t0 = Date.now();
-  let usedModel = model;
   try {
-    const res = await withRetry(
-      async (m) => {
-        usedModel = m;
-        return ai.models.generateContent({ model: m, contents, config });
-      },
-      { model }
-    );
-    const cand = res?.candidates?.[0];
-    const parts = Array.isArray(cand?.content?.parts) ? cand.content.parts : [];
-    const calls = parts
+    const r = await agentStep({
+      // Yangi sahifa (v: 2) vaqt va xotirani xabar ichida yuboradi — tizim matni har qadamda bir xil qoladi.
+      system: computerSystemPrompt(env, body?.memory, { withNow: body?.v !== 2, services }),
+      functions: toolset.functions,
+      contents,
+      planId: access.planId,
+      signal: req.signal,
+      budgetMs: BUDGET_MS,
+    });
+    const calls = r.parts
       .filter((p) => p?.functionCall?.name)
       .map((p) => ({ id: p.functionCall.id || null, name: p.functionCall.name, args: isObj(p.functionCall.args) ? p.functionCall.args : {} }));
-    const text = parts
+    const text = r.parts
       .filter((p) => typeof p.text === 'string' && !p.thought)
       .map((p) => p.text)
       .join('')
       .trim();
-    if (!parts.length) {
-      const reason = String(cand?.finishReason || '');
-      recordEvent({ channel: 'web', kind: 'kompyuter', email, ok: false, ms: Date.now() - t0, model: usedModel, error: reason || 'empty' });
-      for (const f of [...rollback].reverse()) await f().catch(() => {});
-      return Response.json(
-        {
-          error: /SAFETY|PROHIBITED|BLOCK/i.test(reason)
-            ? "Bu vazifani bajara olmayman — boshqacha so'rab ko'ring."
-            : 'AI bu safar javob qaytarmadi — vazifani qayta yuboring.',
-        },
-        { status: 502 }
-      );
+    if (r.refused || (!calls.length && !text)) {
+      recordEvent({ channel: 'web', kind: 'kompyuter', email, ok: false, ms: Date.now() - t0, model: r.model, error: r.refused ? 'refusal' : 'empty' });
+      await undo();
+      return reply({ error: r.refused ? "Bu vazifani bajara olmayman — boshqacha so'rab ko'ring." : 'AI bu safar javob qaytarmadi — «Qayta urinish»ni bosing.', refused: Boolean(r.refused) }, 502);
     }
     const unknown = calls.filter((c) => !toolset.names.includes(c.name)).map((c) => c.name);
     if (unknown.length) console.warn('[agent] nomaʼlum asbob:', unknown.join(', '));
-    recordEvent({ channel: 'web', kind: 'kompyuter', email, ok: true, ms: Date.now() - t0, model: usedModel });
-    return Response.json({
-      content: { role: 'model', parts },
+    recordEvent({ channel: 'web', kind: 'kompyuter', email, ok: true, ms: Date.now() - t0, model: r.model });
+    return reply({
+      content: { role: 'model', parts: r.parts },
       calls,
       text,
       done: calls.length === 0,
+      ...(r.dropThoughts ? { dropThoughts: true } : {}),
       step,
       maxSteps: AGENT_MAX_STEPS,
       used: Math.min(used, access.limit),
@@ -203,8 +218,40 @@ export async function POST(req) {
     const aborted = req.signal?.aborted;
     if (!aborted) console.error('[agent] xato:', err?.message || err);
     // AI javob bermadi — bu qadam hisobga olinmaydi (birinchi qadam bo'lsa vazifa ham).
-    for (const f of [...rollback].reverse()) await f().catch(() => {});
-    recordEvent({ channel: 'web', kind: 'kompyuter', email, ok: false, ms: Date.now() - t0, model: usedModel, error: aborted ? 'aborted' : err });
-    return Response.json({ error: friendlyAiError(err) }, { status: aborted ? 499 : 502 });
+    await undo();
+    recordEvent({ channel: 'web', kind: 'kompyuter', email, ok: false, ms: Date.now() - t0, model: 'agent', error: aborted ? 'aborted' : err });
+    return reply({ error: friendlyAiError(err), again: true }, aborted ? 499 : 502);
   }
+}
+
+export async function POST(req) {
+  if (!/application\/x-ndjson/.test(req.headers.get('accept') || '')) {
+    const { body, status } = await handle(req);
+    return Response.json(body, { status });
+  }
+  const enc = new TextEncoder();
+  const stream = new ReadableStream({
+    async start(controller) {
+      const send = (o) => {
+        try {
+          controller.enqueue(enc.encode(`${JSON.stringify(o)}\n`));
+        } catch {}
+      };
+      send({ type: 'ping' });
+      const ping = setInterval(() => send({ type: 'ping' }), 5000);
+      let out;
+      try {
+        out = await handle(req);
+      } catch (err) {
+        console.error('[agent] kutilmagan xato:', err?.message || err);
+        out = reply({ error: 'Kutilmagan xato — «Qayta urinish»ni bosing.', again: true }, 500);
+      }
+      clearInterval(ping);
+      send({ type: 'result', ...out });
+      try {
+        controller.close();
+      } catch {}
+    },
+  });
+  return new Response(stream, { headers: { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store, no-transform', 'x-accel-buffering': 'no' } });
 }

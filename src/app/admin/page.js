@@ -217,6 +217,7 @@ function SectionHeader({ icon, title, subtitle, right }) {
 // ============================================================
 const HEALTH_CARDS = [
   { id: 'gemini', label: 'Gemini AI', icon: <Sparkles size={15} />, required: true },
+  { id: 'claude', label: 'Claude AI (Kod)', icon: <Zap size={15} />, required: false },
   { id: 'redis', label: 'Redis', icon: <Database size={15} />, required: true },
   { id: 'blob', label: 'Blob (fayllar)', icon: <HardDrive size={15} />, required: false },
   { id: 'worker', label: 'Lokal worker', icon: <Cpu size={15} />, required: false },
@@ -225,6 +226,7 @@ const HEALTH_CARDS = [
   { id: 'auth', label: 'Google kirish', icon: <KeyRound size={15} />, required: true },
   { id: 'push', label: 'Push', icon: <BellRing size={15} />, required: false },
   { id: 'cron', label: 'Cron', icon: <Clock size={15} />, required: false },
+  { id: 'connect', label: 'Gmail va Calendar', icon: <Plus size={15} />, required: false },
 ];
 
 function healthState(check, required) {
@@ -288,6 +290,12 @@ function HealthSection() {
       {error && (
         <p className="mb-3 flex items-center gap-1.5 text-xs text-red-400">
           <CircleAlert size={13} /> {error}
+        </p>
+      )}
+
+      {data?.aiCost && (
+        <p className="mb-2 text-[11px] text-[var(--tg-text-3)]" data-testid="admin-ai-cost">
+          AI xarajati (taxminan): bugun ${(data.aiCost.today.claude + data.aiCost.today.gemini).toFixed(2)} · shu oy ${(data.aiCost.month.claude + data.aiCost.month.gemini).toFixed(2)} (Claude ${data.aiCost.month.claude.toFixed(2)}, Gemini Kod ${data.aiCost.month.gemini.toFixed(2)})
         </p>
       )}
 
@@ -769,6 +777,7 @@ const DEFAULT_APP_SETTINGS = {
   maintenance: { enabled: false, message: '' },
   features: { autoTools: true, followups: true, thinkingSummaries: true, clips: true, videoAi: true, imageGen: true, cloudSync: true, shareLinks: true, voiceClone: true, code: true, computer: true },
   limits: { maxUploadMb: 5120 },
+  ai: { code: 'claude', chat: 'gemini', ultra: 'fast' },
   voice: { packPrice: 50000, packCredits: 10, female: 'Kore', male: 'Charon' },
   stars: { enabled: true, rate: 200 },
 };
@@ -1616,6 +1625,37 @@ function SettingsSection() {
               hint={f.hint}
             />
           ))}
+        </div>
+      </div>
+
+      {/* --- AI taqsimoti (v3.3.0) --- */}
+      <div className="mb-4 rounded-xl border border-[var(--tg-border)] bg-[var(--tg-surface)] p-3" data-testid="admin-ai">
+        <h3 className="mb-1 flex items-center gap-2 text-xs font-bold">
+          <Zap size={14} /> AI taqsimoti
+        </h3>
+        <p className="mb-3 text-[11px] text-[var(--tg-text-3)]">Tanlangan AI birinchi javob beradi. U javob bermasa, ikkinchisi oʻzi davom ettiradi.</p>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div>
+            <label className={LABEL_CLS} htmlFor="ai-code">Kod boʻlimi</label>
+            <select id="ai-code" value={settings.ai?.code || 'claude'} onChange={(e) => patch('ai', 'code', e.target.value)} className={INPUT_CLS}>
+              <option value="claude">Claude</option>
+              <option value="gemini">Gemini</option>
+            </select>
+          </div>
+          <div>
+            <label className={LABEL_CLS} htmlFor="ai-chat">Chat</label>
+            <select id="ai-chat" value={settings.ai?.chat || 'gemini'} onChange={(e) => patch('ai', 'chat', e.target.value)} className={INPUT_CLS}>
+              <option value="gemini">Gemini</option>
+              <option value="claude">Claude</option>
+            </select>
+          </div>
+          <div>
+            <label className={LABEL_CLS} htmlFor="ai-ultra">Ultra tarifida Kod</label>
+            <select id="ai-ultra" value={settings.ai?.ultra || 'fast'} onChange={(e) => patch('ai', 'ultra', e.target.value)} className={INPUT_CLS}>
+              <option value="fast">Tez va arzon</option>
+              <option value="strong">Kuchli, 20x qimmat</option>
+            </select>
+          </div>
         </div>
       </div>
 

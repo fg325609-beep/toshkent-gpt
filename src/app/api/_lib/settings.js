@@ -14,6 +14,7 @@ import { getRedis } from './redis';
 //   limits       — sonli cheklovlar (masalan yuklash hajmi)
 //   voice        — ovoz klonlash paketi (narx, soni) va standart ovozlar
 //   stars        — Telegram Stars bilan to'lov (yoqish, 1 ⭐ necha so'm)
+//   ai           — v3.3.0: Kod va Chat bo'limlariga qaysi AI javob beradi
 //   elevenlabs   — v3.1.0: ElevenLabs ovoz dvigateli (model, ovozlar, limitlar,
 //                  kunlik byudjet, narx). Kalitning o'zi bu yerda EMAS — faqat
 //                  Vercel env'da (ELEVENLABS_API_KEY).
@@ -60,6 +61,13 @@ export const DEFAULT_SETTINGS = Object.freeze({
   },
   limits: {
     maxUploadMb: 5120,
+  },
+  // v3.3.0: qaysi bo'limga qaysi AI javob beradi. Ikkinchisi — avtomatik zaxira.
+  // Kalitlar bu yerda EMAS — faqat Vercel env'da (ANTHROPIC_API_KEY, GEMINI_API_KEY).
+  ai: {
+    code: 'claude', // claude | gemini — Kod bo'limi
+    chat: 'gemini', // gemini | claude — Chat
+    ultra: 'fast', // fast | strong — Ultra tarifida Kod uchun kuchliroq (~20 baravar qimmat) model
   },
   // v2.6.0: ovoz — klonlash paketi narxi va standart ovozlar.
   voice: {
@@ -188,7 +196,14 @@ export function sanitizeSettings(input) {
 
   const elevenlabs = sanitizeEleven(merged.elevenlabs, d.elevenlabs);
 
-  return { announcement, maintenance, features, limits, voice, stars, elevenlabs };
+  const pick = (v, list, fallback) => (list.includes(v) ? v : fallback);
+  const ai = {
+    code: pick(merged.ai?.code, ['claude', 'gemini'], d.ai.code),
+    chat: pick(merged.ai?.chat, ['gemini', 'claude'], d.ai.chat),
+    ultra: pick(merged.ai?.ultra, ['fast', 'strong'], d.ai.ultra),
+  };
+
+  return { announcement, maintenance, features, limits, ai, voice, stars, elevenlabs };
 }
 
 /** v3.1.0: ElevenLabs bo'limini tozalash — noma'lum qiymatlar standartga qaytadi. */

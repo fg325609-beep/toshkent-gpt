@@ -1,7 +1,7 @@
 {
   "name": "toshkentgpt-desktop",
   "productName": "ToshkentGPT",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "ToshkentGPT — kompyuter ilovasi: Chat, Code va kompyuter yordamchisi (har bir amal ruxsat bilan)",
   "main": "main.js",
   "desktopName": "toshkentgpt.desktop",
@@ -15,7 +15,7 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "test": "node test/unit.mjs && node test/v11.mjs",
+    "test": "node test/unit.mjs && node test/v11.mjs && node test/v13.mjs",
     "dist": "electron-builder --publish never",
     "dist:win": "electron-builder --win nsis --x64 --publish never",
     "dist:mac": "electron-builder --mac dmg --arm64 --x64 --publish never",
@@ -87,6 +87,7 @@
       "artifactName": "ToshkentGPT-mac-${arch}.${ext}",
       "extendInfo": {
         "NSMicrophoneUsageDescription": "ToshkentGPT ovozli suhbat va ovoz bilan yozish uchun mikrofondan foydalanadi.",
+        "NSScreenCaptureUsageDescription": "ToshkentGPT siz ruxsat bergan vazifada ekrandagi narsani koʻrib yordam beradi.",
         "NSAppleEventsUsageDescription": "ToshkentGPT sizning ruxsatingiz bilan sozlamalarni (masalan, tungi rejim yoki ovoz balandligi) oʻzgartirish uchun boshqa ilovalarga buyruq yuboradi.",
         "NSDocumentsFolderUsageDescription": "ToshkentGPT siz bergan vazifa uchun Hujjatlar papkasidagi fayllar bilan ishlaydi (har bir oʻzgartirish ruxsat bilan).",
         "NSDesktopFolderUsageDescription": "ToshkentGPT siz bergan vazifa uchun Ish stolidagi fayllar bilan ishlaydi (har bir oʻzgartirish ruxsat bilan).",

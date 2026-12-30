@@ -30,6 +30,7 @@ import {
   coolDown,
   retryStatusText,
   isRetryableError,
+  idleGuard,
   MAX_OUTPUT_TOKENS,
 } from '../_lib/ai-generation';
 import {
@@ -40,6 +41,8 @@ import {
   continuationPrompt,
 } from '../_lib/generation-store';
 import { streamFreeLLM, hasFreeProviders, buildMessages } from '../_lib/free-llm';
+import { chatWithClaude, providerOrder } from '../_lib/ai-router';
+import { claudeConfigured } from '../_lib/claude';
 import { polishForSpeech, storeSpeech } from '../_lib/tts';
 import { speakAs, VoiceError } from '../_lib/voice';
 import { isTtsRequest, extractTtsText, stripMarkdownForSpeech, detectVoiceHint, voiceAnswerQuestion } from '@/lib/tts-intent';
@@ -774,6 +777,44 @@ async function handleChatRequest(req) {
           text: isContinuation ? 'Javobni davom ettiryapman...' : deepThink ? "Chuqur o'ylayapman..." : "O'ylayapman...",
         });
 
+        // v3.3.0: Gemini o'rniga (yoki u ishlamasa) javob beradigan ikkinchi AI — Claude.
+        // Faylni Claude faqat oddiy rasm bo'lsa ko'ra oladi (video/PDF Gemini Files'da turadi).
+        const inlineImages = mediaParts.map((p) => (/^image\/(png|jpe?g|webp|gif)$/i.test(p?.mime_type || '') && typeof p?.data === 'string' ? { mime: p.mime_type, data: p.data } : null));
+        const claudeCan = claudeConfigured() && inlineImages.every(Boolean);
+        async function finishWithBackup(fb) {
+          if (isClosed() && !recorder.enabled) return;
+          const { facts: fbFacts, followups: fbFollowups, cleanText: fbClean } = extractHiddenTags(fullText);
+          if (email && Object.keys(fbFacts).length) mergeUserProfile(email, fbFacts).catch(() => {});
+          await finishWith({
+            type: 'done',
+            text: fbClean || 'Javob kelmadi.',
+            // Zaxira AI Gemini suhbat ipini bilmaydi — eski ipni saqlab qolamiz.
+            interactionId: previousInteractionId || undefined,
+            followups: fbFollowups.length ? fbFollowups : undefined,
+            plan: await applyUsage(),
+            append: isContinuation || undefined,
+          });
+          recordEvent({ channel: 'web', kind: 'chat', email, ok: true, ms: Date.now() - startedAt, model: `${fb.provider}:${fb.model}` });
+        }
+        const viaClaude = () =>
+          chatWithClaude({
+            system: systemInstruction,
+            history,
+            text: finalText || 'Bu rasmda nima borligini aytib ber.',
+            images: inlineImages,
+            isClosed: () => isClosed() && !recorder.enabled,
+            onDelta: emitText,
+          });
+        if (claudeCan && !isContinuation && !effectivePrevId && (await providerOrder('chat'))[0] === 'claude') {
+          try {
+            await finishWithBackup(await viaClaude());
+            return;
+          } catch (err) {
+            if (fullText) throw err;
+            console.warn('[AI] Claude (chat) ishlamadi, Gemini davom ettiradi:', String(err?.message || err).slice(0, 300));
+          }
+        }
+
         // Oqimni ochish: 1) oldingi suhbat ipi bilan, 2) ip eskirgan bo'lsa usiz,
         // 3) vositalar xato bersa ularsiz, 4) model limiti tugasa keyingi model.
         let useTools = Boolean(tools);
@@ -805,31 +846,33 @@ async function handleChatRequest(req) {
                 throw err;
               }
             },
-            { model: MODEL, onRetry: (info) => send({ type: 'status', text: retryStatusText(info) }) }
+            // Jim qolgan modelni uzoq kutmaymiz (katta fayl/video bo'lsa — ko'proq vaqt).
+            { model: MODEL, attemptMs: mediaParts.length ? 150_000 : 45_000, deadline: Date.now() + (mediaParts.length ? 200_000 : 100_000), onRetry: (info) => send({ type: 'status', text: retryStatusText(info) }) }
           );
         } catch (geminiErr) {
-          // Gemini butunlay ishlamadi (kvota/server). Fayl yo'q bo'lsa — tekin zaxira serverga.
-          if (mediaParts.length || !hasFreeProviders() || /SAFETY|blocked|PROHIBITED/i.test(String(geminiErr?.message))) throw geminiErr;
-          console.warn("[AI] Gemini ishlamadi, tekin zaxira serverga o'tilmoqda:", String(geminiErr?.message || geminiErr).slice(0, 300));
+          // Gemini butunlay ishlamadi (kvota/server) — avval Claude, keyin tekin zaxira serverlar.
+          if (/SAFETY|blocked|PROHIBITED/i.test(String(geminiErr?.message))) throw geminiErr;
+          if (claudeCan) {
+            console.warn('[AI] Gemini ishlamadi, Claude davom ettiradi:', String(geminiErr?.message || geminiErr).slice(0, 300));
+            send({ type: 'status', text: 'Javob tayyorlanyapti…' });
+            try {
+              await finishWithBackup(await viaClaude());
+              return;
+            } catch (err) {
+              if (fullText) throw err;
+              console.warn('[AI] Claude (chat) ham ishlamadi:', String(err?.message || err).slice(0, 300));
+            }
+          }
+          if (mediaParts.length || !hasFreeProviders()) throw geminiErr;
+          console.warn("[AI] Tekin zaxira serverga o'tilmoqda:", String(geminiErr?.message || geminiErr).slice(0, 300));
           send({ type: 'status', text: "Zaxira serverga o'tyapman..." });
-          const fb = await streamFreeLLM({
-            messages: buildMessages(systemInstruction, history, finalText),
-            isClosed: () => isClosed() && !recorder.enabled,
-            onDelta: emitText,
-          });
-          if (isClosed() && !recorder.enabled) return;
-          const { facts: fbFacts, followups: fbFollowups, cleanText: fbClean } = extractHiddenTags(fullText);
-          if (email && Object.keys(fbFacts).length) mergeUserProfile(email, fbFacts).catch(() => {});
-          await finishWith({
-            type: 'done',
-            text: fbClean || 'Javob kelmadi.',
-            // Zaxira server Gemini suhbat ipini bilmaydi — eski ipni saqlab qolamiz.
-            interactionId: previousInteractionId || undefined,
-            followups: fbFollowups.length ? fbFollowups : undefined,
-            plan: await applyUsage(),
-            append: isContinuation || undefined,
-          });
-          recordEvent({ channel: 'web', kind: 'chat', email, ok: true, ms: Date.now() - startedAt, model: `${fb.provider}:${fb.model}` });
+          await finishWithBackup(
+            await streamFreeLLM({
+              messages: buildMessages(systemInstruction, history, finalText),
+              isClosed: () => isClosed() && !recorder.enabled,
+              onDelta: emitText,
+            })
+          );
           return;
         }
 
@@ -839,7 +882,8 @@ async function handleChatRequest(req) {
         let timeCut = false;
         let stoppedByUser = false;
 
-        for await (const event of stream) {
+        // AI o'rtada uzoq jim qolsa — kutib o'tirmaymiz: yozilgani saqlanadi, davomi alohida so'raladi.
+        for await (const event of idleGuard(stream, mediaParts.length ? 170_000 : 120_000)) {
           // Aloqa uzildi: genId/Redis bo'lmasa — eski xatti-harakat (to'xtaymiz, token
           // tejaladi). Bo'lsa — javobni oxirigacha yozamiz, faqat foydalanuvchi
           // "To'xtatish"ni bosgan bo'lsa to'xtaymiz.

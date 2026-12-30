@@ -13,7 +13,7 @@ import { fileToDataUrl } from '@/lib/files';
 import { prepareAttachment, toApiAttachment } from '@/lib/upload';
 import { classifyFile } from '@/lib/upload-limits';
 import { showToast } from '@/lib/toast';
-import { APP_VERSION, CHANGELOG } from '@/lib/version';
+import { APP_VERSION, CHANGELOG, QUIET_VERSION } from '@/lib/version';
 import { CODE_PLANS } from '@/lib/code-studio';
 import { isPushSupported, subscribeToPush, getCurrentPushSubscription } from '@/lib/push';
  
@@ -320,7 +320,7 @@ function ToshkentGPT({ user }) {
  
     const isExistingUser = Boolean(loadJSON(PROFILE_KEY, {})?.onboarded);
     localStorage.setItem('tg-last-seen-version', APP_VERSION);
-    if (isExistingUser) setWhatsNewOpen(true);
+    if (isExistingUser && APP_VERSION !== QUIET_VERSION) setWhatsNewOpen(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated]);
  

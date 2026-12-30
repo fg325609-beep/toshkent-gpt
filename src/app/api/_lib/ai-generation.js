@@ -174,28 +174,77 @@ export function modelChain(model) {
   return out;
 }
 
+/** Berilgan vaqtda tugamasa — "timeout" xatosi (AI jim qolsa cheksiz kutib o'tirmaymiz). */
+export async function withDeadline(fn, ms, signal) {
+  if (!Number.isFinite(ms)) return fn(signal);
+  const ctrl = new AbortController();
+  const stop = () => ctrl.abort();
+  if (signal?.aborted) ctrl.abort();
+  signal?.addEventListener('abort', stop, { once: true });
+  let timer;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      reject(Object.assign(new Error('AI timeout — javob bermadi'), { aiTimeout: true }));
+      ctrl.abort();
+    }, Math.max(1, ms));
+  });
+  const work = Promise.resolve().then(() => fn(ctrl.signal));
+  work.catch(() => {}); // kech kelgan xato "unhandled" bo'lib chiqmasin
+  try {
+    return await Promise.race([work, late]);
+  } finally {
+    clearTimeout(timer);
+    // Oqim (stream) qaytgan bo'lsa u ctrl.signal bilan ishlashda davom etadi — tinglovchini olib tashlamaymiz.
+  }
+}
+
+/** Oqim o'rtasida AI jim qolsa (ms) — "timeout" xatosi; aks holda hodisalarni o'zgartirmay uzatadi. */
+export async function* idleGuard(stream, ms) {
+  const it = stream[Symbol.asyncIterator]();
+  try {
+    for (;;) {
+      const { done, value } = await withDeadline(() => it.next(), ms);
+      if (done) return;
+      yield value;
+    }
+  } finally {
+    Promise.resolve(it.return?.()).catch(() => {});
+  }
+}
+
 /**
- * fn(model) ni modellar zanjiri bo'yicha ishga tushiradi.
+ * fn(model, signal) ni modellar zanjiri bo'yicha ishga tushiradi.
  *  - 429 / kvota  -> model 5 daqiqa sovutiladi, DARHOL keyingi model;
  *  - 404 (model yo'q) -> 1 soat sovutiladi, keyingi model;
  *  - 5xx / tarmoq -> 0.8s kutib shu modelda 1 marta, keyin keyingi model;
+ *  - attemptMs ichida jim qolsa -> 1 daqiqa sovutiladi, DARHOL keyingi model (v3.3.0);
  *  - boshqa xato (xavfsizlik, noto'g'ri so'rov) -> darhol tashlanadi.
+ * deadline — shu vaqtdan (Date.now) keyin yangi urinish boshlanmaydi.
  * onRetry(info) — foydalanuvchiga holat ko'rsatish uchun.
  * chain — maxsus zanjir (masalan TTS modellari uchun).
  */
-export async function withRetry(fn, { model, chain, onRetry } = {}) {
+export async function withRetry(fn, { model, chain, onRetry, attemptMs, deadline, signal } = {}) {
   const models = chain && chain.length ? chain : modelChain(model);
   const active = models.filter((m) => !isCooling(`model:${m}`));
   // Hammasi sovutilgan bo'lsa ham bittasini sinab ko'ramiz (kvota tiklangan bo'lishi mumkin).
   const queue = active.length ? active : models.slice(0, 1);
+  const left = () => (deadline ? deadline - Date.now() : Infinity);
   let lastErr;
   for (let i = 0; i < queue.length; i++) {
     const m = queue[i];
+    if (lastErr && left() < 6000) break;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        return await fn(m);
+        const ms = Math.min(attemptMs || Infinity, left());
+        return Number.isFinite(ms) ? await withDeadline((s) => fn(m, s), ms, signal) : await fn(m, signal);
       } catch (err) {
         lastErr = err;
+        if (signal?.aborted) throw err;
+        if (err?.aiTimeout) {
+          coolDown(`model:${m}`, 60 * 1000);
+          console.warn(`[AI] "${m}" javob bermadi (timeout) — keyingi modelga o'tilmoqda.`);
+          break;
+        }
         if (isQuotaError(err)) {
           coolDown(`model:${m}`);
           console.warn(`[AI] "${m}" kvotasi tugadi (429) — keyingi modelga o'tilmoqda.`, errText(err).slice(0, 300));
@@ -206,7 +255,7 @@ export async function withRetry(fn, { model, chain, onRetry } = {}) {
           console.warn(`[AI] "${m}" topilmadi — keyingi modelga o'tilmoqda.`);
           break;
         }
-        if (isTransientError(err) && attempt === 0) {
+        if (isTransientError(err) && attempt === 0 && left() > 8000) {
           console.warn(`[AI] "${m}" vaqtincha xato, qayta urinish:`, errText(err).slice(0, 200));
           onRetry?.({ model: m, reason: 'transient' });
           await new Promise((r) => setTimeout(r, 800));
@@ -225,8 +274,8 @@ export async function withRetry(fn, { model, chain, onRetry } = {}) {
 export function friendlyAiError(err) {
   const m = errText(err);
   if (/SAFETY|blocked|PROHIBITED/i.test(m)) return "Bu so'rovga javob bera olmayman — boshqacha so'rab ko'ring.";
-  if (isQuotaError(err)) return "AI serverining bepul limiti hozircha tugagan — bir necha daqiqadan keyin qayta urinib ko'ring.";
-  if (/timeout|DEADLINE|aborted/i.test(m)) return "Javob juda uzoq cho'zildi — qisqaroq so'rov yoki kichikroq fayl bilan urinib ko'ring.";
+  if (isQuotaError(err)) return "AI hozir juda band — bir daqiqadan keyin qayta urinib ko'ring.";
+  if (/timeout|DEADLINE|aborted/i.test(m)) return "Javob kechikdi — «Qayta urinish»ni bossangiz, shu joyidan davom etadi.";
   if (/503|UNAVAILABLE|overloaded|500|INTERNAL/i.test(m)) return "AI serveri vaqtincha band — birozdan keyin qayta urinib ko'ring.";
   if (/API key|PERMISSION_DENIED|401|403/i.test(m)) return "Server sozlamasida xato (API kalit). Admin bilan bog'laning.";
   return "Kechirasiz, xatolik yuz berdi — birozdan keyin qayta urinib ko'ring.";

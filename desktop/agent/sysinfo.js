@@ -117,6 +117,8 @@ function posixDisks(text, platform) {
 
 const WIN_SCRIPT = `
 $o = [ordered]@{}
+try { $cs = Get-CimInstance Win32_ComputerSystem; $o.maker = $cs.Manufacturer; $o.model = $cs.Model; $o.family = $cs.SystemFamily } catch {}
+try { $bb = Get-CimInstance Win32_BaseBoard; $o.board = ($bb.Manufacturer + ' ' + $bb.Product).Trim() } catch {}
 try { $os = Get-CimInstance Win32_OperatingSystem; $o.osName = $os.Caption; $o.osBuild = $os.BuildNumber } catch {}
 try { $o.disks = @(Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3" | ForEach-Object { [ordered]@{ mount = $_.DeviceID; totalGB = [math]::Round($_.Size/1GB,1); freeGB = [math]::Round($_.FreeSpace/1GB,1) } }) } catch {}
 try { $o.gpus = @(Get-CimInstance Win32_VideoController | ForEach-Object { $_.Name }) } catch {}
@@ -154,6 +156,25 @@ function topLists(procs) {
   };
 }
 
+const JUNK = /^(?:to be filled by o\.?e\.?m\.?|system (?:manufacturer|product name|version)|default string|o\.?e\.?m\.?|not (?:applicable|specified|available)|none|unknown|x+|0+|-+)$/i;
+/** Ishlab chiqaruvchi va model nomi: { model: 'Dell Inc. Latitude 5440' } yoki yig'ma kompyuterda { board }. */
+function machineName({ maker, model, family, board } = {}) {
+  const c = (v) => {
+    const s = String(v || '').replace(/\s+/g, ' ').trim();
+    return s && !JUNK.test(s) ? s : '';
+  };
+  let name = c(model);
+  const m = c(maker);
+  const f = c(family);
+  // Lenovo'da "model" — kod (21HM...), tushunarli nomi "family"da.
+  if (/lenovo/i.test(m) && f) name = `${f}${name ? ` (${name})` : ''}`;
+  if (name && m && !(/^asus/i.test(m) && /asus/i.test(name)) && !name.toLowerCase().startsWith(m.toLowerCase().split(' ')[0])) name = `${m} ${name}`;
+  const out = {};
+  if (name || m) out.model = name || m;
+  else Object.assign(out, { model: 'Yigʻma kompyuter (model nomi yozilmagan)' }, c(board) ? { motherboard: c(board) } : {});
+  return out;
+}
+
 async function systemInfo({ app, screen, workspace, platform = process.platform } = {}) {
   const cpus = os.cpus() || [];
   const info = {
@@ -187,6 +208,7 @@ async function systemInfo({ app, screen, workspace, platform = process.platform 
     const r = await runShell(WIN_SCRIPT, { platform, timeoutMs: 30000 });
     try {
       const j = JSON.parse(r.stdout.trim());
+      Object.assign(info, machineName(j));
       if (j.osName) info.osName = j.osName;
       if (j.osBuild) info.release = `${info.release} (build ${j.osBuild})`;
       info.disks = j.disks || [];
@@ -205,6 +227,10 @@ async function systemInfo({ app, screen, workspace, platform = process.platform 
   if (platform === 'darwin') {
     const v = await runShell('sw_vers -productVersion', { platform, timeoutMs: 10000 });
     if (v.stdout.trim()) info.osName = `macOS ${v.stdout.trim()}`;
+    const hw = await runShell('system_profiler SPHardwareDataType', { platform, timeoutMs: 15000 });
+    const pick = (k) => hw.stdout.match(new RegExp(`${k}:\\s*(.+)`))?.[1]?.trim() || '';
+    if (pick('Model Name')) info.model = `Apple ${pick('Model Name')}${pick('Model Identifier') ? ` (${pick('Model Identifier')})` : ''}`;
+    if (pick('Chip')) info.cpu.model = pick('Chip');
     const b = await runShell('pmset -g batt', { platform, timeoutMs: 10000 });
     const bm = b.stdout.match(/(\d+)%;\s*([\w ]+);/);
     if (bm) info.battery = { percent: Number(bm[1]), charging: /charging|charged/i.test(bm[2]) && !/discharging/i.test(bm[2]) };
@@ -213,6 +239,16 @@ async function systemInfo({ app, screen, workspace, platform = process.platform 
     try {
       const rel = fs.readFileSync('/etc/os-release', 'utf8').match(/^PRETTY_NAME="?([^"\n]+)"?/m);
       if (rel) info.osName = rel[1];
+    } catch {}
+    try {
+      const dmi = (f) => {
+        try {
+          return fs.readFileSync(`/sys/class/dmi/id/${f}`, 'utf8').trim();
+        } catch {
+          return '';
+        }
+      };
+      Object.assign(info, machineName({ maker: dmi('sys_vendor'), model: dmi('product_name'), family: dmi('product_family'), board: `${dmi('board_vendor')} ${dmi('board_name')}` }));
     } catch {}
     try {
       const bat = fs.readdirSync('/sys/class/power_supply').find((d) => /^BAT/i.test(d));
@@ -230,4 +266,4 @@ async function systemInfo({ app, screen, workspace, platform = process.platform 
   return info;
 }
 
-module.exports = { systemInfo, cleanGpuName, posixDisks, topLists };
+module.exports = { systemInfo, machineName, cleanGpuName, posixDisks, topLists };

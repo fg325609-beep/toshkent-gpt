@@ -1,12 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Ban, Check, ChevronDown, Download, ExternalLink, FileText, FolderOpen, Hand, Loader2, MonitorDown, ShieldCheck, TriangleAlert } from 'lucide-react';
+import { Ban, CalendarDays, Check, ChevronDown, Download, ExternalLink, FileText, FolderOpen, Hand, Loader2, Mail, MonitorDown, Plug, Send, ShieldCheck, TriangleAlert } from 'lucide-react';
 import BrandMark from '@/components/BrandMark';
 import MarkdownMessage from '@/app/markdown-message';
 import VisualCard from './VisualCard';
-import { actionTitle, READ_ONLY } from './action-text';
+import { actionTitle, READ_ONLY, SERVICE_LABEL } from './action-text';
 
 // ============================================================
 // v3.2.0: Kod bo'limi suhbatining qatorlari. Buyruq va kod o'rniga — oddiy
@@ -37,7 +37,7 @@ export function ActionRow({ it, desktop }) {
           </span>
           {details && <ChevronDown size={15} className={`mt-1 flex-shrink-0 text-[var(--tg-text-4)] transition group-hover:text-[var(--tg-text-2)] ${open ? 'rotate-180' : ''}`} />}
         </button>
-        {it.state === 'running' && desktop && !READ_ONLY.has(it.name) && (
+        {it.state === 'running' && desktop && !READ_ONLY.has(it.name) && !(it.name === 'computer' && it.summary !== undefined) && (
           <p className="tg-step-hint mt-0.5 flex items-center gap-1.5 text-[12.5px] text-[var(--tg-gold)]">
             <Hand size={13} /> Kompyuteringizdagi oynada ruxsat soʻralgan boʻlsa — tasdiqlang
           </p>
@@ -53,14 +53,106 @@ export function ActionRow({ it, desktop }) {
   );
 }
 
+/** Hisob belgisi: brauzerda boshqa hisob ochiq bo'lsa ogohlantirish uchun (email manzilga yozilmaydi). */
+async function accountTag(email) {
+  try {
+    const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(email).toLowerCase()));
+    return [...new Uint8Array(h)].slice(0, 6).map((b) => b.toString(16).padStart(2, '0')).join('');
+  } catch {
+    return '';
+  }
+}
+
+/** Xizmatni ulash: ruxsat sahifasi oddiy brauzerda ochiladi, ulangach suhbat o'zi davom etadi. */
+function ConnectCard({ it, onAnswer }) {
+  const [opened, setOpened] = useState(false);
+  const label = SERVICE_LABEL[it.service] || it.service;
+  useEffect(() => {
+    if (!opened) return undefined;
+    let live = true;
+    const check = async () => {
+      try {
+        const j = await (await fetch('/api/connect', { cache: 'no-store' })).json();
+        if (live && j.services?.some((s) => s.id === it.service && s.connected)) onAnswer(it.key, { ok: true, name: label });
+      } catch {}
+    };
+    const t = setInterval(check, 3000);
+    window.addEventListener('focus', check);
+    return () => {
+      live = false;
+      clearInterval(t);
+      window.removeEventListener('focus', check);
+    };
+  }, [opened, it.key, it.service, label, onAnswer]);
+  async function open() {
+    // Oyna bosish paytida ochiladi (aks holda brauzer uni bloklaydi), manzil keyin qo'yiladi.
+    const tab = window.tgDesktop?.openExternal ? null : window.open('about:blank', '_blank');
+    let tag = '';
+    try {
+      tag = await accountTag((await (await fetch('/api/connect', { cache: 'no-store' })).json()).email);
+    } catch {}
+    const url = `${window.location.origin}/xizmatlar?ulash=${encodeURIComponent(it.service)}${tag ? `&h=${tag}` : ''}`;
+    if (tab) {
+      tab.opener = null;
+      tab.location.href = url;
+    } else if (window.tgDesktop?.openExternal) window.tgDesktop.openExternal(url);
+    else window.location.assign(url);
+    setOpened(true);
+  }
+  return (
+    <div className="tg-ask tg-msg-in" data-testid="ask-connect">
+      <p className="flex items-start gap-2 text-[15px] font-semibold leading-snug">
+        <Plug size={17} className="mt-0.5 flex-shrink-0 text-[var(--tg-neon)]" /> {it.title}
+      </p>
+      {it.text && <p className="mt-1 text-[13.5px] leading-relaxed text-[var(--tg-text-2)]">{it.text}</p>}
+      <p className="mt-1 text-[13px] leading-relaxed text-[var(--tg-text-3)]">{opened ? 'Brauzerda ruxsat bering. Ulangach, ish shu yerdan davom etadi.' : 'Brauzer ochiladi va siz oʻzingiz ruxsat berasiz. Parolingiz bizga koʻrinmaydi.'}</p>
+      <div className="mt-3.5 flex flex-wrap gap-2">
+        <button type="button" onClick={open} className="tg-btn tg-btn-primary h-10 px-4 text-[13.5px]" data-testid="ask-connect-open">
+          {opened ? <Loader2 size={15} className="animate-spin" /> : <Plug size={15} />} <span className="relative">{opened ? 'Kutilyapti, qayta ochish' : `${label}ni ulash`}</span>
+        </button>
+        <button type="button" onClick={() => onAnswer(it.key, { ok: false })} className="tg-btn tg-btn-ghost h-10 px-3.5 text-[13.5px]" data-testid="ask-no">
+          Kerak emas
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Birovga boradigan yoki o'zgartiradigan amal: mazmuni to'liq ko'rinadi, keyin tasdiqlanadi. */
+function ConfirmCard({ it, onAnswer }) {
+  const Icon = /xat/i.test(it.title) ? Mail : /kalendar/i.test(it.title) ? CalendarDays : ShieldCheck;
+  return (
+    <div className="tg-ask tg-msg-in" data-warn={it.warn ? 'true' : undefined} data-testid="ask-confirm">
+      <p className="flex items-start gap-2 text-[15px] font-semibold leading-snug">
+        <Icon size={17} className="mt-0.5 flex-shrink-0 text-[var(--tg-gold)]" /> {it.title}
+      </p>
+      <div className="tg-scroll mt-2.5 max-h-72 space-y-1 overflow-y-auto rounded-xl bg-[var(--tg-hover)] px-3.5 py-3 text-[13.5px] leading-relaxed text-[var(--tg-text-2)]">
+        {(it.rows || []).map((l, i) => (
+          <p key={i} className="break-words">{l}</p>
+        ))}
+        {it.body && <p className="whitespace-pre-wrap break-words border-t border-[var(--tg-border)] pt-2 text-[var(--tg-text-1)] first:border-0 first:pt-0">{it.body}</p>}
+      </div>
+      <div className="mt-3.5 flex flex-wrap gap-2">
+        <button type="button" onClick={() => onAnswer(it.key, { ok: true })} className="tg-btn tg-btn-primary h-10 px-4 text-[13.5px]" data-testid="ask-yes">
+          {it.yes === 'Yuborish' ? <Send size={15} /> : <Check size={15} />} <span className="relative">{it.yes || 'Ha'}</span>
+        </button>
+        <button type="button" onClick={() => onAnswer(it.key, { ok: false })} className="tg-btn tg-btn-secondary h-10 px-4 text-[13.5px]" data-testid="ask-no">
+          Yoʻq
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function AskCard({ it, onAnswer }) {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   if (it.state !== 'waiting') {
     // Javob berilgan savol: faqat ochilgan papka eslatib turiladi — natijani amal qatorining o'zi aytadi.
-    if (it.kind === 'approve' || it.state === 'cancelled') return null;
+    if (it.kind === 'approve' || it.kind === 'confirm' || it.state === 'cancelled') return null;
     const yes = it.state === 'yes';
-    const text = yes ? `Papka ochildi: ${it.note || ''}` : 'Papka tanlanmadi';
+    const service = SERVICE_LABEL[it.service] || '';
+    const text = it.kind === 'connect' ? (yes ? `${service} ulandi` : `${service} ulanmadi`) : yes ? `Papka ochildi: ${it.note || ''}` : 'Papka tanlanmadi';
     return (
       <div className="tg-step" data-state={yes ? 'ok' : 'denied'}>
         <StateDot state={yes ? 'ok' : 'denied'} />
@@ -68,6 +160,8 @@ function AskCard({ it, onAnswer }) {
       </div>
     );
   }
+  if (it.kind === 'connect') return <ConnectCard it={it} onAnswer={onAnswer} />;
+  if (it.kind === 'confirm') return <ConfirmCard it={it} onAnswer={onAnswer} />;
   if (it.kind === 'folder' || it.kind === 'grant') {
     const grant = it.kind === 'grant';
     async function pick() {
@@ -188,7 +282,7 @@ export default function CodeItems({ chat, running, desktop, onAnswer, onVisualEv
   return (
     <div className="space-y-3.5" data-testid="code-items">
       {items.map((it, i) => {
-        if (it.type === 'ask' && it.state !== 'waiting' && (it.kind === 'approve' || it.state === 'cancelled')) return null;
+        if (it.type === 'ask' && it.state !== 'waiting' && (it.kind === 'approve' || it.kind === 'confirm' || it.state === 'cancelled')) return null;
         if (asking && it.type === 'action' && it.state === 'running') return null; // avval ruxsat
         if (it.type === 'user') {
           return (

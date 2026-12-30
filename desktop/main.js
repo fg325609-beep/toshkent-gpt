@@ -15,7 +15,7 @@
 // gapira oladi; har bir IPC so'rovi qaysi sahifadan kelgani tekshiriladi.
 // ============================================================
 
-const { app, BrowserWindow, ipcMain, shell, dialog, Menu, session, Notification, screen, net, nativeTheme, safeStorage, systemPreferences } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, Menu, session, Notification, screen, net, nativeTheme, safeStorage, systemPreferences, desktopCapturer, clipboard, globalShortcut } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -126,6 +126,10 @@ function getRunner() {
       testMode: IS_TEST,
       protectedDirs: [app.getPath('userData')],
       memory: getMemory(),
+      // v1.3.0: ekranni ko'rish va boshqarish, ekran ustidagi effektlar.
+      electron: { desktopCapturer, screen, systemPreferences, clipboard, BrowserWindow, globalShortcut, session, shell: osShell },
+      getWindow: () => mainWindow,
+      onStopped: (taskId) => sendToWindow('tg:stopped', { taskId }),
       // AI kompyuterda biror amal bajarayotganda — vazifalar panelida/Dock'da harakatlanuvchi belgi.
       onActivity: (busy) => {
         try {
@@ -193,7 +197,7 @@ handle('tg:info', async () => {
     locale: app.getLocale(),
     autoApproveRead: getSettings().autoApproveRead,
     // v1.1.0: lokal AI, xotira va ruxsatlar oynasi bor.
-    features: ['localai', 'memory', 'onboarding', 'analyze'],
+    features: ['localai', 'memory', 'onboarding', 'analyze', 'screen', 'effects'],
   };
 });
 
@@ -627,6 +631,8 @@ function createWindow() {
       nodeIntegration: false,
       webSecurity: true,
       spellcheck: false,
+      // v1.3.0: AI ekranda ishlayotganda bu oyna yig'ilib turadi — ish to'xtab qolmasin.
+      backgroundThrottling: false,
     },
   });
   if (getSettings().maximized) mainWindow.maximize();
@@ -670,6 +676,11 @@ function createWindow() {
   mainWindow.on('close', saveBounds);
   mainWindow.on('closed', () => {
     mainWindow = null;
+    // Asosiy oyna yopilsa — ekran ustidagi effekt va «Toʻxtatish» tugmasi ham yopiladi (ilova yashirin qolib ketmasin).
+    try {
+      runner?.cancelAll();
+      runner?.shutdown();
+    } catch {}
   });
 
   // v1.1.0: birinchi ishga tushirishda — ruxsatlar va lokal AI oynasi (ketma-ket qadamlar).
@@ -692,10 +703,9 @@ async function checkForUpdate(manual = false) {
       if (manual) {
         const r = await dialog.showMessageBox(mainWindow, { type: 'info', message: `Yangi versiya bor: ${j.version}`, detail: `Sizda ${app.getVersion()} oʻrnatilgan.`, buttons: ['Yuklab olish', 'Keyinroq'], defaultId: 0, cancelId: 1 });
         if (r.response === 0) openExternalSafe(`${SITE}/yuklab-olish`);
-      } else if (Notification.isSupported()) {
-        const n = new Notification({ title: 'ToshkentGPT yangilandi', body: `Yangi versiya ${j.version} — yuklab olish uchun bosing.` });
-        n.on('click', () => openExternalSafe(`${SITE}/yuklab-olish`));
-        n.show();
+      } else {
+        // v1.3.0: ekran chetida xabar chiqarmaymiz — yangi versiya borligi saytning o'zida ko'rinadi.
+        sendToWindow('tg:update', { version: String(j.version).slice(0, 20) });
       }
     } else if (manual) {
       await dialog.showMessageBox(mainWindow, { type: 'info', message: 'Sizda eng yangi versiya', detail: `ToshkentGPT ${app.getVersion()}`, buttons: ['Yaxshi'] });
@@ -736,6 +746,10 @@ if (GOT_LOCK) {
   app.on('before-quit', () => {
     try {
       localAI?.shutdown();
+    } catch {}
+    try {
+      runner?.shutdown();
+      globalShortcut.unregisterAll();
     } catch {}
   });
 }

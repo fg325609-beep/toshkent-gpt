@@ -26,6 +26,12 @@ const REQUIRED = [
   'src/app/api/desktop/link/poll/route.js',
   'src/app/api/code/route.js',
   'src/app/api/code/agent/route.js',
+  'src/app/api/code/web/route.js',
+  'src/app/xizmatlar/page.jsx',
+  'src/app/api/connect/route.js',
+  'src/app/api/connect/start/route.js',
+  'src/app/api/connect/callback/route.js',
+  'src/app/api/connect/tool/route.js',
 ];
 
 const problems = REQUIRED.filter((f) => !fs.existsSync(path.join(root, f))).map((f) => `yo'q: ${f}`);
