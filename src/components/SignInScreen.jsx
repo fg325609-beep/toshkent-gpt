@@ -105,6 +105,12 @@ export default function SignInScreen() {
       });
 
       if (!result || result.error) {
+        // v3.1.0: parol ko'p marta noto'g'ri terilgan — kirish vaqtincha yopiq.
+        if (result?.code === 'locked') {
+          setError('Juda koʻp notoʻgʻri urinish. Xavfsizlik uchun kirish 15 daqiqaga yopildi — keyinroq urinib koʻring.');
+          setLoading(false);
+          return;
+        }
         setError(mode === 'signup' ? 'Roʻyxatdan oʻtildi, lekin kirishda xatolik. Qayta urinib koʻring.' : "Email yoki parol noto'g'ri");
         setLoading(false);
         return;

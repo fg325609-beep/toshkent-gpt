@@ -27,8 +27,11 @@ import ChatInput from '@/components/ChatInput';
 import StartScreen from '@/components/StartScreen';
 import VoiceMode from '@/components/VoiceMode';
 import PlansModal from '@/components/PlansModal';
+import { CodeLockDialog } from '@/components/code/CodeGate';
 import WhatsNewModal from '@/components/WhatsNewModal';
 import BrandMark from '@/components/BrandMark';
+import { getAudioPlayer, pauseAllAudio } from '@/components/AudioPlayer';
+import { desktopV2, generateImageLocally, newReqId, reportLocalUsage, syncMemory, useLocalAI } from '@/lib/desktop-bridge';
 import { useTheme } from './use-theme';
  
 // ============================================================
@@ -89,13 +92,18 @@ function ToshkentGPT({ user }) {
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorBanner, setErrorBanner] = useState(null);
+  // v3.1.0: kompyuter ilovasi — lokal rasm AI va xotira sinxroni (oddiy brauzerda jim).
+  const localAI = useLocalAI();
+  const localImageReady = Boolean(localAI.status?.ok && localAI.status.image?.installed);
   const [listening, setListening] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
   const [speechSupported, setSpeechSupported] = useState(true);
   const [copiedId, setCopiedId] = useState(null);
   const [speakingId, setSpeakingId] = useState(null);
   const [ttsLoadingId, setTtsLoadingId] = useState(null);
-  const [audioCache, setAudioCache] = useState({}); // { [msgId]: base64Mp3 } — qayta so'ramaslik uchun
+  const [audioCache, setAudioCache] = useState({}); // { [msgId]: base64Mp3 | url } — qayta so'ramaslik uchun
+  const [ttsErrors, setTtsErrors] = useState({}); // v3.1.0: { [msgId]: xato matni } — pleerda «Qayta urinish»
+  const [ttsAutoPlayId, setTtsAutoPlayId] = useState(null); // v3.1.0: yangi tayyorlangan ovoz o'zi boshlanadi
   const [deepThink, setDeepThink] = useState(false);
   // Biriktirmalar — bir nechta bo'lishi mumkin (rasm, video, audio, hujjat).
   const [attachments, setAttachments] = useState([]);
@@ -149,6 +157,7 @@ function ToshkentGPT({ user }) {
   // PlansModal — endi faqat chatda limitga/sinov muddatiga yetilganda ("interrupt"
   // sifatida) ochiladi. Oddiy "Tariflar" havolasi esa alohida /tariflar sahifasiga olib boradi.
   const [plansOpen, setPlansOpen] = useState(false);
+  const [codeLockOpen, setCodeLockOpen] = useState(false);
   const [plansView, setPlansView] = useState('list'); // list | trial-ended | pay
   const [paymentPlanId, setPaymentPlanId] = useState('pro');
   const [trialStarting, setTrialStarting] = useState(false);
@@ -510,7 +519,7 @@ function ToshkentGPT({ user }) {
   // uchun har renderda yangi funksiya berilmasin, lekin doim eng so'nggi holat ishlasin.
   const handlersRef = useRef({});
   useEffect(() => {
-    handlersRef.current = { copyMessage, toggleSpeak, downloadAudio, regenerateMessage, startEditMessage, rateMessage, handleSendText };
+    handlersRef.current = { copyMessage, toggleSpeak, downloadAudio, regenerateMessage, startEditMessage, rateMessage, handleSendText, audioPlaying };
   });
   const stableHandlers = useMemo(
     () => ({
@@ -521,6 +530,7 @@ function ToshkentGPT({ user }) {
       onEdit: (...a) => handlersRef.current.startEditMessage(...a),
       onRate: (...a) => handlersRef.current.rateMessage(...a),
       onFollowup: (q) => handlersRef.current.handleSendText(q),
+      onAudioPlaying: (...a) => handlersRef.current.audioPlaying(...a),
     }),
     []
   );
@@ -548,6 +558,14 @@ function ToshkentGPT({ user }) {
     const supported = Boolean(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
     setSpeechSupported(supported);
   }, []);
+
+  // v3.1.0: kompyuter ilovasidagi xotira <-> akkaunt (foydalanuvchi yoqqan bo'lsa) — kirganda va har 15 daqiqada.
+  useEffect(() => {
+    if (!userEmail || !desktopV2()) return undefined;
+    syncMemory();
+    const t = setInterval(syncMemory, 15 * 60 * 1000);
+    return () => clearInterval(t);
+  }, [userEmail]);
  
   // Klaviatura: Esc — javobni to'xtatish, Ctrl/Cmd+Shift+O — yangi suhbat.
   useEffect(() => {
@@ -706,6 +724,7 @@ function ToshkentGPT({ user }) {
     if (!userMsg || userMsg.role !== 'user') return;
  
     audioRef.current?.pause();
+    pauseAllAudio();
     setSpeakingId(null);
     updateMessages((prev) => prev.map((m) => (m.id === assistantMsg.id ? { ...m, content: '', rating: null } : m)));
  
@@ -1068,7 +1087,50 @@ function ToshkentGPT({ user }) {
   // /api/chat'ga so'rov yuborish + javobni oxirigacha olish (kerak bo'lsa davomlari bilan).
   // handleSendText (yangi xabar), regenerateMessage va sahifa yangilangandan keyin
   // davom ettirish — hammasi shu funksiyadan foydalanadi.
+  // v3.1.0: kompyuter ilovasida rasm AI o'rnatilgan bo'lsa — "/rasm ..." kompyuterning
+  // o'zida chiziladi (serverga yuk yo'q, limit sarflanmaydi). Chiqmasa — odatdagidek serverda.
+  async function drawImageLocally(assistantId, prompt) {
+    setIsLoading(true);
+    setErrorBanner(null);
+    const chain = new AbortController();
+    abortRef.current = chain;
+    const reqId = newReqId();
+    const stop = () => desktopV2()?.localAI.stop(reqId);
+    chain.signal.addEventListener('abort', stop, { once: true });
+    setAssistantStatus('Kompyuteringizda chizilyapti… 🎨');
+    try {
+      const r = await generateImageLocally(prompt, {
+        reqId,
+        onProgress: (pct) => setAssistantStatus(`Kompyuteringizda chizilyapti… ${Math.round(pct)}% 🎨`),
+      });
+      updateMessages((prev) =>
+        prev.map((m) =>
+          m.id === assistantId
+            ? { ...m, content: `Mana, tayyor! 🖼️\n\n_Kompyuteringizda chizildi · ${Math.max(1, Math.round((r.ms || 0) / 1000))} s_`, image: { dataUrl: r.dataUrl, mimeType: 'image/png', local: true }, time: new Date().toISOString() }
+            : m
+        )
+      );
+      reportLocalUsage('rasm', true, 'sd-turbo');
+      return true;
+    } catch (err) {
+      if (chain.signal.aborted) {
+        updateMessages((prev) => prev.map((m) => (m.id === assistantId ? { ...m, content: m.content || '_Toʻxtatildi._' } : m)));
+        return true;
+      }
+      reportLocalUsage('rasm', false, 'sd-turbo');
+      console.warn('[rasm] kompyuterda chizilmadi, serverga o‘tamiz:', err?.message || err);
+      return false;
+    } finally {
+      chain.signal.removeEventListener('abort', stop);
+      setIsLoading(false);
+      setAssistantStatus('');
+      if (abortRef.current === chain) abortRef.current = null;
+    }
+  }
+
   async function streamAssistantReply({ assistantId, finalText, files, imagePayload, pdfPayload, documentPayload, previousInteractionId, deepThink, resumeGenId, base: startBase = '' }) {
+    const localImage = !resumeGenId && !files?.length && !imagePayload && localImageReady ? /^\/rasm\s+([\s\S]+)/i.exec(String(finalText || '').trim()) : null;
+    if (localImage && (await drawImageLocally(assistantId, localImage[1].trim()))) return;
     setIsLoading(true);
     setErrorBanner(null);
     setAssistantStatus(resumeGenId ? 'Javobga qayta ulanyapman…' : files?.length ? 'Fayllar tayyorlanmoqda...' : '');
@@ -1158,6 +1220,7 @@ function ToshkentGPT({ user }) {
  
   function handleNewChat() {
     audioRef.current?.pause();
+    pauseAllAudio();
     setSpeakingId(null);
     const fresh = freshSession(profile?.ism);
     setSession(fresh);
@@ -1169,6 +1232,7 @@ function ToshkentGPT({ user }) {
  
   function openSession(s) {
     audioRef.current?.pause();
+    pauseAllAudio();
     setSpeakingId(null);
     setSession(s);
     setHistoryOpen(false);
@@ -1327,13 +1391,25 @@ function ToshkentGPT({ user }) {
     audio.play().catch(() => setSpeakingId(null));
   }
  
+  // v3.1.0: pleer ijro/pauza holatini xabar ostidagi 🔊 tugmasiga bildiradi.
+  function audioPlaying(id, playing) {
+    setSpeakingId((cur) => (playing ? id : cur === id ? null : cur));
+  }
+
   async function toggleSpeak(msg) {
+    // v3.1.0: xabar ostida pleer bo'lsa — o'sha boshqaradi (ijro / pauza).
+    const player = getAudioPlayer(msg.id);
+    if (player) {
+      player.toggle();
+      return;
+    }
     if (speakingId === msg.id) {
       audioRef.current?.pause();
       setSpeakingId(null);
       return;
     }
     audioRef.current?.pause();
+    pauseAllAudio();
     setSpeakingId(null);
  
     // "Ovozga aylantir" javobi — tayyor MP3 bor bo'lsa, o'shani ijro etamiz.
@@ -1352,14 +1428,21 @@ function ToshkentGPT({ user }) {
       return;
     }
 
-    // Avval yaratilgan bo'lsa, qayta so'ramaymiz — keshdan darhol ijro etamiz.
-    const cached = audioCache[msg.id];
-    if (cached) {
-      playAudio(msg.id, cached);
+    // Avval yaratilgan bo'lsa, qayta so'ramaymiz — keshdagi pleer o'zi boshlanadi.
+    if (audioCache[msg.id]) {
+      setTtsAutoPlayId(null);
+      requestAnimationFrame(() => setTtsAutoPlayId(msg.id));
       return;
     }
- 
+
     setTtsLoadingId(msg.id);
+    setTtsAutoPlayId(null);
+    setTtsErrors((prev) => {
+      if (!prev[msg.id]) return prev;
+      const next = { ...prev };
+      delete next[msg.id];
+      return next;
+    });
     try {
       const res = await fetch('/api/tts', {
         method: 'POST',
@@ -1367,21 +1450,27 @@ function ToshkentGPT({ user }) {
         body: JSON.stringify({ text: (msg.audio?.text || stripMarkdown(msg.content)).slice(0, 3000) }),
       });
       const data = await res.json().catch(() => null);
-      if (!res.ok || !data?.audio) throw new Error(data?.error || "Ovoz yaratib bo'lmadi.");
-      setAudioCache((prev) => ({ ...prev, [msg.id]: data.audio }));
-      playAudio(msg.id, data.audio);
+      if (!res.ok || !(data?.audio || data?.url)) throw new Error(data?.error || "Ovoz yaratib bo'lmadi.");
+      setAudioCache((prev) => ({ ...prev, [msg.id]: data.audio || data.url }));
+      setTtsAutoPlayId(msg.id);
+      if (data.note) showToast(data.note, 'info', 6000);
     } catch (err) {
-      showToast(err.message, 'error');
+      setTtsErrors((prev) => ({ ...prev, [msg.id]: err.message || "Ovoz yaratib bo'lmadi." }));
     } finally {
       setTtsLoadingId(null);
     }
   }
  
   function downloadAudio(msgId) {
-    const base64 = audioCache[msgId];
-    if (!base64) return;
+    const value = audioCache[msgId];
+    if (!value) return;
     const a = document.createElement('a');
-    a.href = `data:audio/mpeg;base64,${base64}`;
+    a.href = /^https?:/.test(value) ? value : `data:audio/mpeg;base64,${value}`;
+    if (/^https?:/.test(value)) {
+      // Boshqa domendagi fayl — chat sahifasi o'rnida ochilib ketmasin.
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+    }
     a.download = 'toshkentgpt-ovoz.mp3';
     document.body.appendChild(a);
     a.click();
@@ -1565,6 +1654,10 @@ function ToshkentGPT({ user }) {
     onOpenVoice: () => setVoiceOpen(true),
   };
  
+  // v3.2.0: Pro bo'lmasa Code bosilganda bo'limga o'tilmaydi — «Proga obuna bo'ling» oynasi.
+  const codeLocked = Boolean(planInfo) && !(CODE_PLANS.includes(planInfo.id) && planInfo.mode === 'active');
+  const openCodeLock = () => setCodeLockOpen(true);
+  const closeCodeLock = () => setCodeLockOpen(false);
   const sortedSessions = [...sessions].sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0));
  
   return (
@@ -1612,7 +1705,8 @@ function ToshkentGPT({ user }) {
           toggleRail(true);
         }}
         onNewChat={handleNewChat}
-        codeLocked={Boolean(planInfo) && !(CODE_PLANS.includes(planInfo.id) && planInfo.mode === 'active')}
+        codeLocked={codeLocked}
+        onCodeLocked={openCodeLock}
       />
  
       {appSettings?.announcement?.text && !announceClosed && (
@@ -1664,6 +1758,8 @@ function ToshkentGPT({ user }) {
           firstName={profile?.ism}
           onCommandPick={handleCommandPick}
           onSuggestionClick={(q) => handleSendText(q)}
+          codeLocked={codeLocked}
+          onCodeLocked={openCodeLock}
         >
           <ChatInput {...chatInputProps} centered />
         </StartScreen>
@@ -1678,9 +1774,12 @@ function ToshkentGPT({ user }) {
             speakingId={speakingId}
             ttsLoadingId={ttsLoadingId}
             audioCache={audioCache}
+            ttsErrors={ttsErrors}
+            ttsAutoPlayId={ttsAutoPlayId}
             onCopy={stableHandlers.onCopy}
             onToggleSpeak={stableHandlers.onToggleSpeak}
             onDownloadAudio={stableHandlers.onDownloadAudio}
+            onAudioPlaying={stableHandlers.onAudioPlaying}
             onRegenerate={stableHandlers.onRegenerate}
             onEdit={stableHandlers.onEdit}
             onRate={stableHandlers.onRate}
@@ -1711,6 +1810,8 @@ function ToshkentGPT({ user }) {
         user={user}
         theme={theme}
         onToggleTheme={toggleTheme}
+        codeLocked={codeLocked}
+        onCodeLocked={openCodeLock}
       />
  
       {/* Jonli ovozli suhbat — butun ekranni egallaydi. */}
@@ -1729,6 +1830,17 @@ function ToshkentGPT({ user }) {
         }}
       />
  
+      {codeLockOpen && (
+        <CodeLockDialog
+          trial={planInfo?.mode === 'trial'}
+          onClose={closeCodeLock}
+          onUpgrade={() => {
+            setCodeLockOpen(false);
+            openUpgrade('pro');
+          }}
+        />
+      )}
+
       <PlansModal
         open={plansOpen}
         onClose={() => setPlansOpen(false)}

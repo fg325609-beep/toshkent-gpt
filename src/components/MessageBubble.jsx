@@ -28,6 +28,7 @@ import {
 import MarkdownMessage from '@/app/markdown-message';
 import { formatTime } from '@/lib/format';
 import BrandMark from './BrandMark';
+import AudioPlayer, { audioSrc } from './AudioPlayer';
 
 const ATT_ICON = { pdf: FileText, doc: FileText, text: FileText, video: Film, audio: Music, file: Paperclip };
 
@@ -115,9 +116,13 @@ function MessageBubble({
   speakingId,
   ttsLoading,
   hasAudio,
+  ttsAudio,
+  ttsError,
+  ttsAutoPlay,
   onCopy,
   onToggleSpeak,
   onDownloadAudio,
+  onAudioPlaying,
   canRegenerate,
   canEdit,
   onRegenerate,
@@ -130,6 +135,8 @@ function MessageBubble({
   const [lightbox, setLightbox] = useState(false);
   const streaming = !isUser && isLoading && isLastAssistant;
   const waiting = streaming && !msg.content;
+  // v3.1.0: "Ovoz tayyorlanyapti…" bosqichida — pleer o'rnida jonli to'lqin.
+  const audioPending = waiting && /^Ovoz tayyorlan/i.test(status || '');
 
   if (isUser) {
     return (
@@ -206,24 +213,28 @@ function MessageBubble({
             )}
             {lightbox && msg.image?.dataUrl && <Lightbox src={msg.image.dataUrl} alt="AI rasm" onClose={() => setLightbox(false)} />}
             {msg.content && <MarkdownMessage content={msg.content} streaming={streaming} />}
-            {(msg.audio?.url || msg.audio?.base64) && (
-              <div className="tg-fade-in mt-2.5 flex max-w-md flex-col gap-1.5 rounded-xl border border-[var(--tg-border)] bg-[var(--tg-surface)] p-2.5">
-                <audio
-                  controls
-                  preload="metadata"
-                  src={msg.audio.url || `data:${msg.audio.mimeType || 'audio/mpeg'};base64,${msg.audio.base64}`}
-                  className="h-10 w-full"
+            {audioPending && <AudioPlayer state="loading" />}
+            {(msg.audio?.url || msg.audio?.base64) ? (
+              <AudioPlayer
+                id={msg.id}
+                src={msg.audio.url || audioSrc(msg.audio.base64, msg.audio.mimeType || 'audio/mpeg')}
+                filename={msg.audio.filename || 'toshkentgpt-ovoz.mp3'}
+                onPlayingChange={onAudioPlaying}
+                autoPlay={ttsAutoPlay}
+              />
+            ) : (
+              !streaming &&
+              (ttsLoading || ttsError || ttsAudio) && (
+                <AudioPlayer
+                  id={msg.id}
+                  state={ttsLoading ? 'loading' : ttsError ? 'error' : 'ready'}
+                  error={ttsError || ''}
+                  src={ttsAudio ? audioSrc(ttsAudio) : ''}
+                  autoPlay={ttsAutoPlay}
+                  onRetry={() => onToggleSpeak(msg)}
+                  onPlayingChange={onAudioPlaying}
                 />
-                <a
-                  href={msg.audio.url || `data:${msg.audio.mimeType || 'audio/mpeg'};base64,${msg.audio.base64}`}
-                  download={msg.audio.filename || 'toshkentgpt-ovoz.mp3'}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-1.5 self-start text-[12px] text-[var(--tg-text-3)] transition hover:text-[var(--tg-gold)]"
-                >
-                  <Download size={12} /> MP3 yuklab olish
-                </a>
-              </div>
+              )
             )}
             {streaming && msg.content && <span className="tg-caret" aria-hidden="true" />}
             {msg.file?.base64 && (
@@ -344,6 +355,9 @@ const DATA_PROPS = [
   'speakingId',
   'ttsLoading',
   'hasAudio',
+  'ttsAudio',
+  'ttsError',
+  'ttsAutoPlay',
   'canRegenerate',
   'canEdit',
   'showFollowups',

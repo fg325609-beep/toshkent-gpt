@@ -229,6 +229,13 @@ function classifyPath(p, mode, ctx) {
   for (const dir of ctx.protectedDirs || []) {
     if (dir && isInside(resolved, dir, platform) && mode !== 'list') return { ok: false, reason: 'ToshkentGPT ilovasining oʻz sozlamalari — oʻzgartirib boʻlmaydi', resolved };
   }
+  // v1.1.0: foydalanuvchi birinchi ishga tushirishda tanlagan papkalar (ro'yxat bo'lsa — faqat shular).
+  const roots = ctx.allowedRoots;
+  if (Array.isArray(roots) && !inWorkspace) {
+    const okRoot = roots.some((r) => r && isInside(resolved, r, platform));
+    const listingHome = mode === 'list' && norm(resolved, platform).toLowerCase() === norm(home, platform).toLowerCase();
+    if (!okRoot && !listingHome) return { ok: false, reason: 'Bu papkaga ruxsat berilmagan. Ruxsat berish: ilova menyusi → Koʻrinish → «Ruxsatlar va lokal AI» (Ctrl+,)', resolved, notAllowed: true };
+  }
   if (mode === 'write') {
     for (const re of SYSTEM_WRITE) {
       if (re.test(n) && !inHome) return { ok: false, reason: 'Tizim papkasiga yozish taqiqlangan', resolved };

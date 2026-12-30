@@ -1,9 +1,10 @@
 {
   "name": "toshkent-gpt",
-  "version": "3.0.0",
+  "version": "3.2.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "prebuild": "node scripts/check-deploy.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

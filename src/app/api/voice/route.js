@@ -3,8 +3,8 @@ import { auth } from '@/auth';
 import { getUserState, resolveEffectivePlan, getUsageWindow, recordUsage, incrementUsage } from '../_lib/user-plan';
 import { getUserProfile } from '../_lib/user-profile';
 import { buildSystemInstruction, withRetry, DEFAULT_MODEL } from '../_lib/ai-generation';
-import { generateSpeechMp3 } from '../_lib/tts';
-import { resolveVoiceFor } from '../_lib/voice';
+import { speakLive } from '../_lib/voice';
+import { getSettings } from '../_lib/settings';
 import { touchUser } from '../_lib/admin';
 import { recordEvent } from '../_lib/stats';
  
@@ -182,11 +182,13 @@ export async function POST(req) {
     }
  
     // Ovoz: til + kayfiyatga mos ohang.
+    // v3.1.0: ElevenLabs ulangan bo'lsa — o'zbekcha ElevenLabs ovozi (kayfiyat tegi bilan),
+    // aks holda / xatoda — avvalgidek Gemini ovozi.
     let audio = null;
     try {
-      // Foydalanuvchi tanlagan ovoz (ayol/erkak — Ovoz studiyasida); til matndan o'zi aniqlanadi.
-      const voice = await resolveVoiceFor(email, undefined).catch(() => undefined);
-      audio = await generateSpeechMp3(ai, reply.slice(0, 1200), { voice, style: MOOD_TONE[mood] });
+      const settings = await getSettings().catch(() => null);
+      const out = await speakLive({ ai, email, text: reply.slice(0, 1200), mood, style: MOOD_TONE[mood], lang, settings, planId: plan?.id });
+      audio = out.mp3;
     } catch (err) {
       // Ovoz chiqmasa ham javob MATNI ko'rinadi — suhbat to'xtab qolmaydi.
       console.error('Jonli suhbat — ovoz yaratishda xato:', err?.message || err);

@@ -122,10 +122,10 @@ export default function RenderDialog({ html, aspect = '9:16', duration = 8, titl
         m === 'UNSUPPORTED'
           ? 'Bu brauzer video yozishni qoʻllamaydi. Chrome, Edge yoki yangi Safari’da oching.'
           : m === 'LOAD_TIMEOUT' || m === 'FIRST_FRAME_TIMEOUT'
-            ? 'Sahna ishga tushmadi (internet sekin yoki kodda xato). Koʻrish oynasida ishlayotganini tekshirib, qayta urinib koʻring.'
+            ? 'Sahna ishga tushmadi (internet sekin boʻlishi mumkin). Birozdan keyin qayta urinib koʻring.'
             : m === 'NO_CANVAS'
-              ? 'Kodda kanvas topilmadi — bu loyiha videoga aylantirilmaydi (interaktiv rejim).'
-              : `Render toʻxtadi: ${m.slice(0, 160)}`
+              ? 'Bu ishni videoga aylantirib boʻlmaydi. AI’dan «video qilib yasab ber» deb soʻrang.'
+              : `Video tayyorlanmadi: ${m.slice(0, 160)}`
       );
       setPhase('error');
     } finally {
@@ -153,7 +153,7 @@ export default function RenderDialog({ html, aspect = '9:16', duration = 8, titl
           <div className="min-w-0">
             <h2 className="text-[17px] font-bold leading-tight">Videoga aylantirish</h2>
             <p className="text-[12.5px] text-[var(--tg-text-3)]">
-              {a.width}×{a.height} · {duration} s · {CODE_FPS} kadr/s — kompyuteringizda render qilinadi
+              {a.width}×{a.height} · {duration} s · {CODE_FPS} kadr/s, kompyuteringizda tayyorlanadi
             </p>
           </div>
         </div>
@@ -215,7 +215,7 @@ export default function RenderDialog({ html, aspect = '9:16', duration = 8, titl
               <div aria-live="polite">
                 <p className="flex items-center gap-2 text-[14px] font-semibold">
                   <Loader2 size={16} className="animate-spin text-[var(--tg-neon)]" />
-                  {phase === 'loading' ? 'Sahna yuklanyapti…' : `Render: ${pct}%`}
+                  {phase === 'loading' ? 'Sahna yuklanyapti…' : `Tayyorlanyapti: ${pct}%`}
                 </p>
                 <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-[var(--tg-hover)]">
                   <div className="tg-render-bar h-full rounded-full" style={{ width: `${phase === 'loading' ? 4 : Math.max(4, pct)}%` }} />
@@ -232,7 +232,7 @@ export default function RenderDialog({ html, aspect = '9:16', duration = 8, titl
               <div>
                 <p className="text-[14px] font-semibold text-[var(--tg-neon)]">Tayyor! {result.withAudio ? 'Musiqa bilan, ' : ''}{(result.size / 1048576).toFixed(1)} MB</p>
                 <p className="mt-1 text-[12.5px] text-[var(--tg-text-3)]">
-                  {fmtSec(result.seconds)} da render qilindi · {result.codec === 'avc' ? 'H.264 MP4 — Instagram, Telegram, YouTube uchun' : 'WebM'}
+                  {fmtSec(result.seconds)} da tayyor boʻldi · {result.codec === 'avc' ? 'H.264 MP4 — Instagram, Telegram, YouTube uchun' : 'WebM'}
                 </p>
               </div>
             )}
@@ -251,7 +251,7 @@ export default function RenderDialog({ html, aspect = '9:16', duration = 8, titl
             <button type="button" onClick={start} disabled={!supported} className="tg-cta h-11 flex-1 px-5 text-[14px] disabled:opacity-50" data-testid="render-start">
               <span className="relative inline-flex items-center gap-2">
                 {phase === 'error' ? <RotateCcw size={16} /> : <Clapperboard size={16} />}
-                {phase === 'error' ? 'Qayta urinish' : 'Renderni boshlash'}
+                {phase === 'error' ? 'Qayta urinish' : 'Videoni tayyorlash'}
               </span>
             </button>
           )}

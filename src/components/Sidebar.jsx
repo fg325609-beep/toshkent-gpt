@@ -25,6 +25,7 @@ import {
   Gift,
   CodeXml,
   MonitorDown,
+  Lock,
 } from 'lucide-react';
 import { formatTime } from '@/lib/format';
 import { APP_VERSION } from '@/lib/version';
@@ -45,7 +46,7 @@ import BrandMark, { BrandWordmark } from './BrandMark';
 // v2.8.0: "Taklif va shikoyat" ilgari /taklif (do'stlarni taklif qilish) sahifasini
 // ochardi — endi to'g'ri: shikoyat → /shikoyat, do'stlarni taklif qilish → /taklif.
 const NAV_LINKS = [
-  { href: '/code', icon: CodeXml, label: 'Code — 3D video, kompyuter', tone: 'text-[var(--tg-neon)]' },
+  { href: '/code', icon: CodeXml, label: 'Code: kompyuterda ishlaydi', tone: 'text-[var(--tg-neon)]' },
   { href: '/yuklab-olish', icon: MonitorDown, label: 'Kompyuterga yuklab olish', tone: 'text-[var(--tg-gold-hi)]' },
   { href: '/klip', icon: Sparkles, label: 'Podkast → klip', tone: 'text-[var(--tg-neon)]' },
   { href: '/ovoz', icon: AudioLines, label: 'Ovoz studiyasi', tone: 'text-[#A78BFA]' },
@@ -225,6 +226,8 @@ export default function Sidebar({
   user,
   theme,
   onToggleTheme,
+  codeLocked = false,
+  onCodeLocked,
 }) {
   const [query, setQuery] = useState('');
 
@@ -393,12 +396,20 @@ export default function Sidebar({
               <Link
                 key={item.href}
                 href={item.href}
-                onClick={closeIfOverlay}
+                onClick={(e) => {
+                  // Pro bo'lmasa Code'ga o'tilmaydi — «Proga obuna bo'ling» oynasi chiqadi.
+                  if (item.href === '/code' && codeLocked && onCodeLocked) {
+                    e.preventDefault();
+                    onCodeLocked();
+                  }
+                  closeIfOverlay?.();
+                }}
                 className="tg-navlink tg-in flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs text-[var(--tg-text-2)] transition hover:bg-[var(--tg-hover)] hover:text-[var(--tg-text-1)]"
                 style={{ '--d': `${120 + i * 45}ms` }}
               >
                 <Icon size={15} className={`transition-transform duration-300 ${item.tone || ''}`} />
                 {item.label}
+                {item.href === '/code' && codeLocked && <Lock size={12} className="ml-auto opacity-60" aria-label="Pro tarifida" />}
               </Link>
             );
           })}

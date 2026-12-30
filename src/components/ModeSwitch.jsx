@@ -7,13 +7,13 @@ import { MessageCircle, CodeXml, Lock } from 'lucide-react';
 const ANIM_KEY = 'tg-mode-switched';
 
 // ============================================================
-// v2.9.0: "Chat | Code" almashtirgich — tepada, ikonkalar bilan.
+// "Chat | Code" almashtirgich — tepada, ikonkalar bilan.
 //  - Chat (oltin): savol-javob, matn, rasm, fayllar — hammasi serverda.
-//  - Code (zangori): AI kod yozadi, foydalanuvchining O'Z kompyuteri uni
-//    ishga tushiradi — 3D animatsiyali video (MP4), o'yin, sayt.
-// codeLocked — tarif Pro'dan past bo'lsa Code yonida qulf (ko'rinadi, lekin qulf).
+//  - Code (zangori): yozilgan ishni AI foydalanuvchining O'Z kompyuterida bajaradi.
+// codeLocked — tarif Pro'dan past: Code yonida qulf. onLocked berilgan bo'lsa,
+// bosilganda bo'limga O'TILMAYDI — «Proga obuna bo'ling» oynasi chiqadi (v3.2.0).
 // ============================================================
-export default function ModeSwitch({ mode = 'chat', codeLocked = false, className = '' }) {
+export default function ModeSwitch({ mode = 'chat', codeLocked = false, onLocked, className = '' }) {
   const isCode = mode === 'code';
   // Almashtirgich bosilib boshqa rejimga o'tilgan bo'lsa — pill yangi sahifada
   // eski joyidan "sirg'alib" keladi (oddiy sahifa yuklanishida — harakatsiz).
@@ -44,17 +44,19 @@ export default function ModeSwitch({ mode = 'chat', codeLocked = false, classNam
         <MessageCircle size={15} strokeWidth={2.2} />
         <span>Chat</span>
       </Link>
-      <Link
-        href="/code"
-        className="tg-mode-btn"
-        aria-current={isCode ? 'page' : undefined}
-        onClick={isCode ? undefined : mark}
-        title={`Code — AI kod yozadi, kompyuteringiz uni ishga tushiradi: 3D animatsiyali video (MP4), oʻyin, sayt; kompyuter ilovasida — dastur, sozlama, fayllar va agentlar${codeLocked ? ' · Pro, Max, Ultra tariflarida' : ''}`}
-      >
-        <CodeXml size={15} strokeWidth={2.2} />
-        <span>Code</span>
-        {codeLocked && <Lock size={10} className="-ml-0.5 opacity-70" aria-label="Pro tarifida" />}
-      </Link>
+      {codeLocked && onLocked && !isCode ? (
+        <button type="button" className="tg-mode-btn" onClick={onLocked} title="Code — Pro obunasi bilan ochiladi" data-testid="mode-code-locked">
+          <CodeXml size={15} strokeWidth={2.2} />
+          <span>Code</span>
+          <Lock size={10} className="-ml-0.5 opacity-70" aria-label="Pro tarifida" />
+        </button>
+      ) : (
+        <Link href="/code" className="tg-mode-btn" aria-current={isCode ? 'page' : undefined} onClick={isCode ? undefined : mark} title={`Code — ishni kompyuteringizda bajaradi: fayllar, ilovalar, sozlamalar, video va oʻyinlar${codeLocked ? '. Pro, Max va Ultra tariflarida' : ''}`} data-testid="mode-code">
+          <CodeXml size={15} strokeWidth={2.2} />
+          <span>Code</span>
+          {codeLocked && <Lock size={10} className="-ml-0.5 opacity-70" aria-label="Pro tarifida" />}
+        </Link>
+      )}
     </nav>
   );
 }

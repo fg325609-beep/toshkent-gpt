@@ -1,8 +1,11 @@
-'use client';
+import CodeSection from '@/components/code/CodeSection';
+import { latestDesktopRelease, downloadUrl, DESKTOP_FILES } from '@/lib/desktop';
 
-import CodeStudio from '@/components/code/CodeStudio';
+// Kod bo'limi (Pro, Max, Ultra). Batafsil: components/code/CodeSection.jsx
+export const dynamic = 'force-dynamic';
 
-// v2.9.0: Chat | Code — "Code" rejimi (Pro, Max, Ultra). Batafsil: components/code/CodeStudio.jsx
-export default function CodePage() {
-  return <CodeStudio />;
+export default async function CodePage() {
+  const release = await latestDesktopRelease();
+  const urls = Object.fromEntries(Object.keys(DESKTOP_FILES).map((k) => [k, release?.files?.[k]?.url || downloadUrl(k)]));
+  return <CodeSection release={release} urls={urls} />;
 }

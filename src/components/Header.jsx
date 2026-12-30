@@ -16,7 +16,7 @@ import ModeSwitch from './ModeSwitch';
 // ============================================================
 // v2.9.0: o'rtada "Chat | Code" almashtirgichi. Telefonda joy tor — u yerda
 // logotip yozuvi yashiriladi, almashtirgich markazda turadi.
-export default function Header({ user, railOpen = true, onOpenHistory, onNewChat, thinking = false, codeLocked = false }) {
+export default function Header({ user, railOpen = true, onOpenHistory, onNewChat, thinking = false, codeLocked = false, onCodeLocked }) {
   return (
     <header className="relative z-20 flex items-center justify-between border-b border-[var(--tg-border)] bg-[var(--tg-bg)]/80 px-4 py-3 backdrop-blur sm:px-6">
       <div className="flex items-center gap-2.5">
@@ -50,14 +50,14 @@ export default function Header({ user, railOpen = true, onOpenHistory, onNewChat
       </div>
 
       <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
-        <ModeSwitch mode="chat" codeLocked={codeLocked} />
+        <ModeSwitch mode="chat" codeLocked={codeLocked} onLocked={onCodeLocked} />
       </div>
 
       <div className="flex items-center gap-1.5">
         <button
           onClick={onNewChat}
           title="Yangi suhbat"
-          className="flex items-center gap-1.5 rounded-lg border border-[var(--tg-border)] px-3 py-1.5 text-xs font-medium text-[var(--tg-text-2)] transition hover:border-[var(--tg-border-strong)] hover:bg-[var(--tg-hover)]"
+          className="flex items-center gap-1.5 rounded-lg border border-[var(--tg-border)] px-3 py-1.5 text-xs font-medium text-[var(--tg-text-2)] transition hover:border-[var(--tg-border-strong)] hover:bg-[var(--tg-hover)] max-[359px]:hidden"
         >
           <Plus size={14} />
           <span className="hidden sm:inline">Yangi suhbat</span>

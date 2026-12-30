@@ -1,8 +1,8 @@
-// v2.9.0: "Code" rejimi sahifasi uchun meta ma'lumot (sahifaning o'zi — client komponent).
+// Kod bo'limi sahifalari uchun meta ma'lumot.
 export const metadata = {
-  title: 'Code — 3D video, ilovalar va kompyuter yordamchisi | ToshkentGPT',
+  title: 'Code: kompyuteringizda ishlaydigan AI',
   description:
-    "ToshkentGPT Code: AI kod yozadi, uni kompyuteringiz ishga tushiradi — 3D animatsiyali video (MP4), o'yin va saytlar. Kompyuter ilovasida esa AI dastur o'rnatadi, sozlama va fayllar bilan ishlaydi, agentlar yaratadi.",
+    "ToshkentGPT Code: oddiy so'z bilan yozasiz, AI ishni kompyuteringizning o'zida bajaradi — fayllarni saralaydi, ilova va sozlamalarni ochadi, video, o'yin va sayt yasaydi. Pro, Max va Ultra tariflarida.",
   alternates: { canonical: 'https://toshkentgpt.uz/code' },
 };
 

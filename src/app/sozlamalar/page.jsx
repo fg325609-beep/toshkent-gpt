@@ -40,6 +40,7 @@ import { APP_VERSION } from '@/lib/version';
 import { PLANS } from '@/app/plans';
 import { storageKey, loadJSON } from '@/lib/storage';
 import { PageShell, Section, Row, Toggle, Segmented, Card, Badge, PageLoader } from '@/components/ui/kit';
+import DevicesSection from '@/components/settings/DevicesSection';
 
 const LANGUAGES = [
   { value: 'auto', label: 'Avto' },
@@ -308,7 +309,7 @@ export default function SozlamalarPage() {
 
       {/* --- IJOD --- */}
       <Section title="Ijod studiyasi">
-        <Row icon={CodeXml} tone="teal" label="Code — 3D video va oʻyinlar" hint="AI kod yozadi, kompyuteringiz render qiladi" href="/code" />
+        <Row icon={CodeXml} tone="teal" label="Code" hint="Yozasiz, ishni kompyuteringiz bajaradi" href="/code" />
         <Row icon={MonitorDown} tone="sky" label="Kompyuter ilovasi" hint="Windows, macOS, Linux — AI kompyuteringizda ishlaydi" href="/yuklab-olish" />
         <Row icon={Clapperboard} tone="gold" label="Podkast → klip" hint="Uzun videodan subtitrli qisqa kliplar" href="/klip" />
         <Row icon={Film} tone="violet" label="Rasmlardan video" href="/video" />
@@ -358,6 +359,9 @@ export default function SozlamalarPage() {
           }
         />
       </Section>
+
+      {/* --- v3.1.0: XAVFSIZLIK — ulangan kompyuterlar --- */}
+      <DevicesSection />
 
       {/* --- MA'LUMOT VA YORDAM --- */}
       <Section title="Maʼlumot va yordam">

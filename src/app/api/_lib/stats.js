@@ -26,7 +26,7 @@ const TTL_SEC = 60 * 24 * 60 * 60; // 60 kun
 const ERRORS_KEY = 'tg:errors';
 const ERRORS_MAX = 200;
 
-export const EVENT_CHANNELS = ['web', 'telegram', 'voice', 'klip'];
+export const EVENT_CHANNELS = ['web', 'telegram', 'voice', 'klip', 'desktop'];
 export const EVENT_KINDS = ['chat', 'rasm', 'qidir', 'kod', 'prezentatsiya', 'klip', 'video', 'tts', 'stt', 'upload', 'ovoz', 'klon', 'payment'];
 
 /** YYYY-MM-DD (UTC). */

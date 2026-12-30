@@ -12,6 +12,8 @@ import { isMaintenance } from '../_lib/settings';
 // voice berilmasa — foydalanuvchining tanlagan ovozi (Ovoz studiyasi) ishlatiladi.
 // 'clone' — o'z ovozi: 1 kredit (paketdan) ketadi.
 // Chatdagi "tinglash" tugmasi expressive=false bilan chaqiradi (tezroq).
+// v3.1.0: ayol/erkak ovozi — ElevenLabs (sozlangan bo'lsa; aks holda Gemini).
+//   Javobga qo'shimcha: url (keshdagi MP3 havolasi, bo'lsa), engine, note.
 // ============================================================
 export const maxDuration = 120;
 
@@ -44,9 +46,18 @@ export async function POST(req) {
   const startedAt = Date.now();
   try {
     const ai = new GoogleGenAI({ apiKey: API_KEY });
-    const out = await speakAs({ ai, email, text, voice, expressive });
-    recordEvent({ channel: 'web', kind: 'tts', email, ok: true, ms: Date.now() - startedAt, model: out.voiceName });
-    return Response.json({ audio: out.mp3, mimeType: 'audio/mpeg', voice: out.voice, label: out.label, credits: out.credits ?? null });
+    const out = await speakAs({ ai, email, text, voice, expressive, channel: 'web' });
+    recordEvent({ channel: 'web', kind: 'tts', email, ok: true, ms: Date.now() - startedAt, model: out.engine === 'elevenlabs' ? out.model : out.voiceName });
+    return Response.json({
+      audio: out.mp3,
+      url: out.url || null,
+      mimeType: 'audio/mpeg',
+      voice: out.voice,
+      label: out.label,
+      engine: out.engine || 'gemini',
+      note: out.note || '',
+      credits: out.credits ?? null,
+    });
   } catch (err) {
     if (err instanceof VoiceError) return Response.json({ error: err.message, code: err.code }, { status: err.status });
     console.error('TTS xatosi:', err);

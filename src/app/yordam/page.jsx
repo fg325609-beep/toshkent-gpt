@@ -15,11 +15,11 @@ import { RevealBox } from '@/components/fx/reveal';
 const FAQ = [
   {
     q: 'Chat va Code — farqi nima?',
-    a: 'Chat — savol-javob, matn yozish, tarjima, rasm chizish va fayl tahlili; javobni server tayyorlaydi. Code — ogʻir ishlar uchun: AI kod yozadi, uni sizning kompyuteringiz (videokarta va protsessor) brauzer ichida ishga tushiradi. Shunday qilib 3D animatsiyali video (MP4, Reels/YouTube uchun), mini-oʻyin yoki sayt yaratasiz. Tepadagi «Chat | Code» tugmasi bilan almashtiriladi. Code — Pro, Max va Ultra tariflarida.',
+    a: 'Chat — savol-javob, matn yozish, tarjima, rasm chizish va fayl tahlili; javobni server tayyorlaydi. Code esa ishni bajaradi: oddiy soʻz bilan yozasiz («Yuklamalar papkamni tartiblab ber», «Kafem uchun reklama videosi qil»), AI uni kompyuteringizning oʻzida, uning kuchi bilan qiladi. Kod bilish shart emas. Tepadagi «Chat | Code» tugmasi bilan almashtiriladi. Code Pro, Max va Ultra tariflarida ochiladi.',
   },
   {
     q: 'ToshkentGPT kompyuter ilovasi nima qiladi?',
-    a: 'Kompyuter ilovasi (Windows, macOS, Linux — «Yuklab olish» sahifasida) Chat va Code’ni oʻz ichiga oladi va qoʻshimcha «Kompyuter» rejimini beradi: AI kompyuteringizni tekshiradi («nega sekin?»), ilovalarni ochadi, dastur oʻrnatadi, sozlamalarni oʻzgartiradi, fayllarni tartiblaydi, loyiha yaratib ishga tushiradi va jadval boʻyicha oʻzi ishlaydigan agentlar yasaydi. Code → «Kompyuter» ni tanlab, vazifani oddiy soʻz bilan yozasiz. Pro, Max va Ultra tariflarida.',
+    a: 'Kompyuter ilovasi (Windows, macOS, Linux — «Yuklab olish» sahifasida) Chat va Code’ni oʻz ichiga oladi. Ilovada Code kompyuterning butun kuchidan foydalanadi: AI kompyuteringizni tekshiradi («nega sekin?»), ilovalarni ochadi, dastur oʻrnatadi, sozlamalarni oʻzgartiradi, fayllarni tartiblaydi, loyiha yaratib ishga tushiradi va jadval boʻyicha oʻzi ishlaydigan agentlar yasaydi. Code’ga kirib, vazifani oddiy soʻz bilan yozasiz. Ilovasiz, brauzerning oʻzida ham video, oʻyin, hisob-kitob va tanlangan papka bilan ishlash mumkin. Pro, Max va Ultra tariflarida.',
   },
   {
     q: 'AI kompyuterimda oʻzboshimchalik qila oladimi?',
@@ -27,7 +27,7 @@ const FAQ = [
   },
   {
     q: 'Agent nima va uni qanday oʻchiraman?',
-    a: 'Agent — kompyuteringizda jadval boʻyicha oʻzi ishlaydigan kichik dastur: masalan har kuni 21:00 da hujjatlarning zaxira nusxasini oladi yoki har soatda diskdagi boʻsh joyni tekshiradi. ToshkentGPT yopiq boʻlsa ham ishlaydi (Windows Task Scheduler, macOS launchd, Linux cron). Code → Kompyuter → «Agentlarim» boʻlimida har birini sinab koʻrish yoki bir bosishda oʻchirish mumkin.',
+    a: 'Agent — kompyuteringizda jadval boʻyicha oʻzi ishlaydigan kichik dastur: masalan har kuni 21:00 da hujjatlarning zaxira nusxasini oladi yoki har soatda diskdagi boʻsh joyni tekshiradi. ToshkentGPT yopiq boʻlsa ham ishlaydi (Windows Task Scheduler, macOS launchd, Linux cron). Code → chapdagi «Kompyuterim va agentlar» oynasida har birini sinab koʻrish yoki bir bosishda oʻchirish mumkin.',
   },
   {
     q: 'Telefonga ilova bormi?',

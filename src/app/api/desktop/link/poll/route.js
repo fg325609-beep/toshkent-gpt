@@ -1,7 +1,9 @@
 import crypto from 'node:crypto';
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { getRedis } from '../../../_lib/redis';
 import { linkKey, parseLink, validLinkId, sha256, clientIp, rateLimit, mintSessionCookie } from '../../../_lib/desktop-link';
+import { registerDevice } from '../../../_lib/devices';
+import { notifyNewDevice } from '../../../_lib/security-notify';
 
 // v3.0.0: kompyuter ilovasi tasdiqni kutadi. Tasdiqlansa — bir martalik sessiya cookie'si.
 export const dynamic = 'force-dynamic';
@@ -26,7 +28,11 @@ export async function POST(req) {
   if (link.status !== 'approved' || !link.email) return json({ status: 'denied' });
   let cookie;
   try {
-    cookie = await mintSessionCookie(req, link);
+    // v3.1.0: har bir kompyuter alohida qurilma sifatida ro'yxatga olinadi (keyin uzish mumkin).
+    const did = await registerDevice(link.email, { platform: link.platform, ip: clientIp(req) });
+    cookie = await mintSessionCookie(req, { ...link, did });
+    const ip = clientIp(req);
+    after(() => notifyNewDevice(link.email, { platform: link.platform, ip }).catch(() => {}));
   } catch (err) {
     console.error('[desktop-link] sessiya:', err?.message || err);
     return json({ error: 'Server sozlamasida xato. Email va parol bilan kiring.' }, 503);

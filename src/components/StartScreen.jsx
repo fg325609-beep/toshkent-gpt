@@ -104,7 +104,7 @@ function QuickCard({ index, title, hint, icon, glow = 'gold', onClick, href, acc
 //   5) "Tezkor boshlash" — 3D ikonkali kartalar 3D bo'lib turib keladi
 //   6) tayyor savollar
 // ============================================================
-export default function StartScreen({ hero, firstName, onCommandPick, onSuggestionClick, paused = false, children }) {
+export default function StartScreen({ hero, firstName, onCommandPick, onSuggestionClick, paused = false, codeLocked = false, onCodeLocked, children }) {
   const title = hero?.text || 'Xoʻsh, nimadan boshlaymiz?';
   const subtitle = hero?.subtitle;
   // Salomlashuv kun vaqtiga bog'liq — server va brauzer soati farq qilmasligi
@@ -150,13 +150,20 @@ export default function StartScreen({ hero, firstName, onCommandPick, onSuggesti
           {children}
         </div>
 
-        {/* v2.9.0: Code rejimi haqida — Chat'dan farqini ko'rsatadigan havola */}
-        <Link href="/code" className="tg-code-hint tg-in mt-5" style={{ '--d': '420ms' }} data-testid="code-hint">
+        {/* Kod bo'limi haqida — Chat'dan farqini ko'rsatadigan havola */}
+        <Link
+          href="/code"
+          onClick={(e) => {
+            if (!codeLocked || !onCodeLocked) return;
+            e.preventDefault();
+            onCodeLocked();
+          }}
+          className="tg-code-hint tg-in mt-5" style={{ '--d': '420ms' }} data-testid="code-hint">
           <span className="tg-mode-ico tg-mode-ico-code">
             <CodeXml size={14} strokeWidth={2.4} />
           </span>
           <span className="min-w-0 truncate">
-            <b className="text-[var(--tg-text-1)]">Yangi · Code:</b> 3D animatsiyali video va oʻyinlar — kompyuteringiz kuchi bilan
+            <b className="text-[var(--tg-text-1)]">Code:</b> yozasiz, ishni kompyuteringiz bajaradi
           </span>
           <ArrowRight size={14} className="flex-shrink-0 text-[var(--tg-neon)]" />
         </Link>

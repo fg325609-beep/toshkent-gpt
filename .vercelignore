@@ -1,2 +1,5 @@
-# v3.0.0: kompyuter ilovasi (Electron) saytga kerak emas — GitHub Actions alohida yig'adi.
-desktop/
+# Kompyuter ilovasi (Electron) saytga kerak emas — GitHub Actions alohida yig'adi.
+# DIQQAT: boshidagi «/» shart! «desktop/» deb yozilsa, Vercel src/app/desktop va
+# src/app/api/desktop papkalarini ham tashlab yuboradi — ilovadagi «Google bilan
+# kirish» 404 beradi (v3.0.0 dagi xato). scripts/check-deploy.mjs buni tekshiradi.
+/desktop/

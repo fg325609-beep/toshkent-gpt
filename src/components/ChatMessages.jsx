@@ -24,9 +24,12 @@ export default function ChatMessages({
   speakingId,
   ttsLoadingId,
   audioCache,
+  ttsErrors,
+  ttsAutoPlayId,
   onCopy,
   onToggleSpeak,
   onDownloadAudio,
+  onAudioPlaying,
   onRegenerate,
   onEdit,
   onRate,
@@ -123,12 +126,16 @@ export default function ChatMessages({
             speakingId={speakingId === msg.id ? speakingId : null}
             ttsLoading={ttsLoadingId === msg.id}
             hasAudio={Boolean(audioCache?.[msg.id])}
+            ttsAudio={audioCache?.[msg.id] || null}
+            ttsError={ttsErrors?.[msg.id] || null}
+            ttsAutoPlay={ttsAutoPlayId === msg.id}
             canRegenerate={!isLoading && msg.id === lastAssistantMsg?.id}
             canEdit={!isLoading && msg.id === lastUserMsg?.id}
             showFollowups={msg.id === lastAssistantMsg?.id && msg.id === lastMessageId}
             onCopy={onCopy}
             onToggleSpeak={onToggleSpeak}
             onDownloadAudio={onDownloadAudio}
+            onAudioPlaying={onAudioPlaying}
             onRegenerate={onRegenerate}
             onEdit={onEdit}
             onRate={onRate}

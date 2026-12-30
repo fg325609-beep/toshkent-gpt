@@ -2,6 +2,7 @@ import { auth } from '@/auth';
 import { isAdminEmail } from '../../_lib/admin';
 import { getRedis } from '../../_lib/redis';
 import { APP_VERSION } from '@/lib/version';
+import { elevenAccount } from '../../_lib/elevenlabs';
 
 // ============================================================
 // Tizim holati — admin panelidagi "Tizim holati" bo'limi uchun JONLI
@@ -63,6 +64,22 @@ async function checkGemini() {
   } finally {
     clearTimeout(timer);
   }
+}
+
+// v3.1.0: ElevenLabs — kalit bormi va ishlayaptimi (obuna ma'lumoti: tarif, belgilar).
+async function checkElevenLabs() {
+  if (!process.env.ELEVENLABS_API_KEY) return { ok: false, configured: false, detail: 'ELEVENLABS_API_KEY sozlanmagan — Gemini ovozi ishlaydi' };
+  const acc = await elevenAccount({ fresh: true });
+  if (!acc?.ok) return { ok: false, detail: acc?.error || 'ElevenLabs javob bermadi' };
+  if (acc.restricted) return { ok: true, detail: 'Kalit ishlayapti (obuna maʼlumotiga ruxsat yoʻq)' };
+  const left = acc.limit ? Math.max(0, acc.limit - acc.used) : null;
+  return {
+    ok: true,
+    detail: `Tarif: ${acc.tier || '—'} · ${left != null ? `${left.toLocaleString('ru-RU')} belgi qoldi` : 'ishlayapti'}`,
+    tier: acc.tier,
+    used: acc.used,
+    limit: acc.limit,
+  };
 }
 
 async function checkRedis() {
@@ -195,6 +212,8 @@ const ENV_FLAGS = [
   'IMAGE_PROVIDER',
   'FAL_KEY',
   'CLIPS_ALLOWED_PLANS',
+  'ELEVENLABS_API_KEY',
+  'ELEVENLABS_VOICE_ID',
 ];
 
 export async function GET() {
@@ -204,12 +223,13 @@ export async function GET() {
   }
 
   const t0 = Date.now();
-  const [gemini, redis, blob, worker, telegram] = await Promise.all([
+  const [gemini, redis, blob, worker, telegram, elevenlabs] = await Promise.all([
     timed(checkGemini),
     timed(checkRedis),
     timed(checkBlob),
     timed(checkWorker),
     timed(checkTelegram),
+    timed(checkElevenLabs),
   ]);
 
   const env = {};
@@ -225,6 +245,7 @@ export async function GET() {
         blob,
         worker,
         telegram,
+        elevenlabs,
         auth: { ms: 0, ...checkAuth() },
         push: { ms: 0, ...checkPush() },
         cron: { ms: 0, ...checkCron() },

@@ -5,14 +5,14 @@ import { getRedis } from '../../_lib/redis';
 import { recordEvent } from '../../_lib/stats';
 import { isUserBlocked, containsProfanity } from '../../_lib/moderation';
 import { withRetry, friendlyAiError, modelForPlan, thinkingLevelForPlan } from '../../_lib/ai-generation';
-import { codeAccess, usageKey, agentStepsKey } from '../../_lib/code-access';
-import { AGENT_TOOLS, AGENT_TOOL_NAMES, computerSystemPrompt, sanitizeEnv } from '../../_lib/agent-prompt';
-import { AGENT_MAX_STEPS, AGENT_MAX_PROMPT } from '@/lib/code-studio';
+import { codeAccess, usageKey, agentStepsKey, agentTaskKey } from '../../_lib/code-access';
+import { agentToolsFor, computerSystemPrompt, sanitizeEnv } from '../../_lib/agent-prompt';
+import { AGENT_MAX_CONTEXT, AGENT_MAX_STEPS } from '@/lib/code-studio';
 
 // ============================================================
-// v3.0.0: Kompyuter yordamchisi — AI'ning bitta "qadami".
+// Code bo'limi — AI'ning bitta "qadami".
 //
-// Klient (ToshkentGPT kompyuter ilovasi ichidagi sahifa) suhbatni yuboradi:
+// Klient (kompyuter ilovasi ichidagi yoki oddiy brauzerdagi sahifa) suhbatni yuboradi:
 //   { taskId, contents: [...], env: {platform, osName, ...} }
 // Server Gemini'dan keyingi qadamni so'raydi va QAYTARADI:
 //   { content, calls: [{id,name,args}], text, done, step }
@@ -78,9 +78,9 @@ export async function POST(req) {
   if (!API_KEY) return Response.json({ error: "Server sozlamasida xato (API kalit). Admin bilan bog'laning." }, { status: 503 });
 
   const access = await codeAccess(email);
-  if (!access.computerEnabled) return Response.json({ error: 'Kompyuter rejimi vaqtincha oʻchirilgan.' }, { status: 503 });
+  if (!access.enabled || !access.computerEnabled) return Response.json({ error: 'Kod boʻlimi vaqtincha oʻchirilgan.' }, { status: 503 });
   if (!access.allowed) {
-    return Response.json({ error: 'Kompyuter yordamchisi Pro, Max va Ultra tariflarida ochiq.', requiresUpgrade: true, suggestedPlan: 'pro' }, { status: 402 });
+    return Response.json({ error: 'Kod boʻlimi Pro, Max va Ultra tariflarida ochiq.', requiresUpgrade: true, suggestedPlan: 'pro' }, { status: 402 });
   }
   if (await isUserBlocked(email)) return Response.json({ error: 'Hisobingiz vaqtincha cheklangan.' }, { status: 403 });
 
@@ -98,13 +98,14 @@ export async function POST(req) {
   if (!contents) return Response.json({ error: 'Notoʻgʻri soʻrov.' }, { status: 400 });
   const texts = userTexts(contents);
   if (!texts.length || !texts[0].trim()) return Response.json({ error: 'Vazifani yozing.' }, { status: 400 });
-  if (texts.some((t) => t.length > AGENT_MAX_PROMPT * 2)) return Response.json({ error: 'Vazifa matni juda uzun.' }, { status: 400 });
+  if (texts.some((t) => t.length > AGENT_MAX_CONTEXT)) return Response.json({ error: 'Vazifa matni juda uzun.' }, { status: 400 });
   if (containsProfanity(texts[texts.length - 1])) return Response.json({ error: 'Soʻrovda nojoʻya soʻz bor — boshqacha yozib koʻring.' }, { status: 400 });
   const env = sanitizeEnv(body?.env);
+  const toolset = agentToolsFor(env);
 
   // --- Limitlar (atomik) ---
   const redis = getRedis();
-  const taskKey = `tg:agenttask:${email}:${taskId}`;
+  const taskKey = agentTaskKey(email, taskId);
   let step = 1;
   let newTask = false;
   let used = access.used;
@@ -126,7 +127,7 @@ export async function POST(req) {
       if (day === 1) await redis.expire(agentStepsKey(email), 2 * 24 * 60 * 60);
       if (day > access.stepLimit) {
         for (const f of [...rollback].reverse()) await f().catch(() => {});
-        return Response.json({ error: `Bugungi kompyuter yordamchisi limiti tugadi (${access.stepLimit} qadam). Ertaga yana ochiladi.`, limitReached: true }, { status: 429 });
+        return Response.json({ error: `Bugungi limit tugadi (${access.stepLimit} qadam). Ertaga yana ochiladi.`, limitReached: true }, { status: 429 });
       }
       if (newTask) {
         used = await redis.incr(usageKey(email));
@@ -134,7 +135,7 @@ export async function POST(req) {
         if (used === 1) await redis.expire(usageKey(email), 2 * 24 * 60 * 60);
         if (used > access.limit) {
           for (const f of [...rollback].reverse()) await f().catch(() => {});
-          return Response.json({ error: `Bugungi Code limiti tugadi (${access.limit} ta). Ertaga yana ochiladi.`, limit: access.limit, limitReached: true }, { status: 429 });
+          return Response.json({ error: `Bugungi limit tugadi (${access.limit} ta vazifa). Ertaga yana ochiladi.`, limit: access.limit, limitReached: true }, { status: 429 });
         }
       }
     } catch (err) {
@@ -145,8 +146,8 @@ export async function POST(req) {
   const ai = new GoogleGenAI({ apiKey: API_KEY });
   const model = process.env.GEMINI_MODEL_AGENT || modelForPlan(PLANS[access.planId]);
   const config = {
-    systemInstruction: computerSystemPrompt(env),
-    tools: AGENT_TOOLS,
+    systemInstruction: computerSystemPrompt(env, body?.memory),
+    tools: toolset.tools,
     toolConfig: { functionCallingConfig: { mode: 'AUTO' } },
     thinkingConfig: { thinkingLevel: thinkingLevelForPlan(access.planId) },
     maxOutputTokens: 16384,
@@ -185,7 +186,7 @@ export async function POST(req) {
         { status: 502 }
       );
     }
-    const unknown = calls.filter((c) => !AGENT_TOOL_NAMES.includes(c.name)).map((c) => c.name);
+    const unknown = calls.filter((c) => !toolset.names.includes(c.name)).map((c) => c.name);
     if (unknown.length) console.warn('[agent] nomaʼlum asbob:', unknown.join(', '));
     recordEvent({ channel: 'web', kind: 'kompyuter', email, ok: true, ms: Date.now() - t0, model: usedModel });
     return Response.json({

@@ -1,10 +1,10 @@
 // ============================================================
-// v2.9.0: "Code" rejimi — umumiy sozlamalar (frontend ham, backend ham o'qiydi).
+// Code bo'limi — umumiy sozlamalar (frontend ham, backend ham o'qiydi).
 //
 // Chat — savol-javob (hammasi serverda).
-// Code — AI kod yozadi, uni foydalanuvchining O'Z kompyuteri (videokarta va
-// protsessor) brauzer ichida ishga tushiradi va MP4 videoga aylantiradi.
-// Og'ir ish serverga emas, foydalanuvchi qurilmasiga tushadi.
+// Code — oddiy so'z bilan yozilgan vazifani AI foydalanuvchining O'Z kompyuterida
+// bajaradi: fayllar, ilovalar, sozlamalar, video va o'yinlar. Ish serverga emas,
+// foydalanuvchi qurilmasiga tushadi (v3.2.0 dan bitta suhbat ko'rinishida).
 // ============================================================
 
 /** Code qaysi tariflarda ochiq (to'langan yoki bonus kunlar — "active" rejim). */
@@ -17,14 +17,7 @@ export function codeLimitFor(planId) {
   return CODE_DAILY_LIMIT[planId] || 0;
 }
 
-/** Natija turlari. v3.0.0: "Kompyuter" — AI kompyuterning o'zida ishlaydi (ToshkentGPT ilovasi orqali). */
-export const CODE_KINDS = [
-  { id: 'video', label: '3D video', hint: 'Animatsiya → MP4' },
-  { id: 'app', label: 'Interaktiv', hint: 'Oʻyin, sahna, sayt' },
-  { id: 'computer', label: 'Kompyuter', hint: 'Ilova, sozlama, agent' },
-];
-
-// ---------------- v3.0.0: Kompyuter yordamchisi ----------------
+// ---------------- Vazifa chegaralari ----------------
 
 /** Bitta vazifada AI ko'pi bilan nechta qadam (AI so'rovi) qila oladi. */
 export const AGENT_MAX_STEPS = 40;
@@ -36,19 +29,9 @@ export function agentStepLimitFor(planId) {
   return AGENT_DAILY_STEPS[planId] || 0;
 }
 
-export const AGENT_MAX_PROMPT = 2000;
-
-/** Kompyuter rejimidagi tayyor vazifalar (bosilsa maydonga tushadi). */
-export const COMPUTER_IDEAS = [
-  { tag: 'Tekshiruv', text: 'Kompyuterim nega sekin ishlayapti? Tekshirib, sababini va nima qilishni tushuntir' },
-  { tag: 'Tartib', text: 'Yuklamalar (Downloads) papkasidagi fayllarni turlari boʻyicha papkalarga ajratib chiq' },
-  { tag: 'Ilova', text: 'Telegram va brauzerni och' },
-  { tag: 'Sozlama', text: 'Tungi rejimni (dark mode) yoq' },
-  { tag: 'Dastur', text: 'VS Code dasturini oʻrnatib ber' },
-  { tag: 'Disk', text: 'Diskimda eng koʻp joy egallayotgan 20 ta faylni top' },
-  { tag: 'Agent', text: 'Har kuni soat 21:00 da Hujjatlar papkasining zaxira nusxasini oladigan agent yarat' },
-  { tag: 'Loyiha', text: 'Menga oddiy shaxsiy sayt (portfolio) yaratib, brauzerda ochib ber' },
-];
+export const AGENT_MAX_PROMPT = 4000;
+/** Uzun suhbat davomi yangi vazifaga ko'chganda yuboriladigan qisqa mazmun bilan birga. */
+export const AGENT_MAX_CONTEXT = 12000;
 
 /** Video formatlari — render aynan shu o'lchamda (kadrma-kadr) bo'ladi. */
 export const CODE_ASPECTS = {
@@ -57,13 +40,12 @@ export const CODE_ASPECTS = {
   '1:1': { id: '1:1', label: '1:1', hint: 'Post', width: 1080, height: 1080 },
 };
 
-export const CODE_DURATIONS = [6, 8, 12, 15];
 export const CODE_FPS = 30;
 export const CODE_MAX_DURATION = 20;
 
 /** Kod hajmi chegarasi (AI javobi va "o'zgartirish" uchun yuboriladigan joriy kod). */
 export const CODE_MAX_HTML = 400_000;
-export const CODE_MAX_PROMPT = 2000;
+export const CODE_MAX_PROMPT = 6000;
 
 export function normalizeAspect(a) {
   return CODE_ASPECTS[a] ? a : '9:16';
@@ -100,14 +82,3 @@ export function titleFromHtml(html, fallback = 'Yangi loyiha') {
   const m = String(html || '').match(/<title>([^<]{1,80})<\/title>/i);
   return (m ? m[1].trim() : '') || fallback;
 }
-
-/** Tayyor g'oyalar (bosilsa so'rov maydoniga tushadi). */
-export const CODE_IDEAS = [
-  { kind: 'video', text: '«ToshkentGPT» yozuvi oltin 3D harflardan yigʻilib, atrofida nur aylanadi' },
-  { kind: 'video', text: 'Kosmosda aylanayotgan sayyora, halqalari va uchib oʻtayotgan meteoritlar' },
-  { kind: 'video', text: 'Telefon 360° aylanib, ekranida «Yangi chegirma −30%» chiqadi — mahsulot reklamasi' },
-  { kind: 'video', text: 'Minglab zarrachalar birlashib «Xush kelibsiz» soʻzini hosil qiladi' },
-  { kind: 'video', text: 'Neon shahar ustidan uchib oʻtish, kechki Toshkent kayfiyati' },
-  { kind: 'app', text: 'Kubiklarni tutib olish oʻyini: tepadan tushayotgan kublarni savat bilan yigʻ, hisob va rekord' },
-  { kind: 'app', text: 'Sichqoncha bilan aylantirsa boʻladigan 3D quyosh tizimi, har bir sayyora haqida maʼlumot' },
-];

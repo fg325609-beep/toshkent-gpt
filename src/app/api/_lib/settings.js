@@ -14,6 +14,9 @@ import { getRedis } from './redis';
 //   limits       — sonli cheklovlar (masalan yuklash hajmi)
 //   voice        — ovoz klonlash paketi (narx, soni) va standart ovozlar
 //   stars        — Telegram Stars bilan to'lov (yoqish, 1 ⭐ necha so'm)
+//   elevenlabs   — v3.1.0: ElevenLabs ovoz dvigateli (model, ovozlar, limitlar,
+//                  kunlik byudjet, narx). Kalitning o'zi bu yerda EMAS — faqat
+//                  Vercel env'da (ELEVENLABS_API_KEY).
 // ============================================================
 
 const KEY = 'tg:settings';
@@ -23,6 +26,12 @@ export const ANNOUNCEMENT_LEVELS = ['info', 'warn', 'success'];
 // tts.js'dagi VOICES bilan bir xil (bu fayl klientga ham kerak bo'lmasligi uchun ro'yxat shu yerda).
 export const FEMALE_VOICES = ['Kore', 'Sulafat', 'Leda', 'Achernar'];
 export const MALE_VOICES = ['Charon', 'Achird', 'Puck', 'Algenib'];
+// v3.1.0: o'zbek tilini qo'llab-quvvatlaydigan ElevenLabs modellari (Multilingual v2 va
+// Flash'da o'zbek tili yo'q). elevenlabs.js'dagi EL_MODELS bilan bir xil.
+export const EL_MODEL_IDS = ['eleven_v3', 'eleven_v4', 'eleven_v3_conversational', 'eleven_v4_turbo'];
+export const EL_PLAN_IDS = ['lite', 'pro', 'max', 'promax'];
+/** ElevenLabs ovoz ID'si: lotin harf va raqamlar (odatda 20 ta). */
+export const EL_VOICE_ID_RE = /^[A-Za-z0-9]{10,40}$/;
 
 export const DEFAULT_SETTINGS = Object.freeze({
   announcement: {
@@ -63,6 +72,24 @@ export const DEFAULT_SETTINGS = Object.freeze({
   stars: {
     enabled: true,
     rate: 200, // 1 ⭐ necha so'm (⭐ soni = narx / rate, yuqoriga yaxlitlanadi)
+  },
+  // v3.1.0: ElevenLabs — standart (ayol/erkak) ovozlar shu orqali yaratiladi,
+  // agar Vercel'da ELEVENLABS_API_KEY bo'lsa. Kalit yo'q yoki xato bo'lsa —
+  // avvalgidek Gemini ovozi (zaxira).
+  elevenlabs: {
+    enabled: true, // kalit bor bo'lsa ishlatilsin
+    model: '', // '' = ELEVENLABS_MODEL_ID yoki eleven_v3
+    female: '', // '' = standart ovoz (ELEVENLABS_VOICE_ID yoki Dilzoda)
+    male: '', // '' = standart ovoz (Davronbek)
+    voices: [], // admin qo'shgan ovozlar: [{ id, name, gender, hint }]
+    hidden: [], // ro'yxatdan olib tashlangan ovozlar (id)
+    maxChars: 3000, // bitta audio uchun eng ko'p belgi
+    daily: { lite: 3, pro: 20, max: 40, promax: 80 }, // foydalanuvchiga kuniga nechta ElevenLabs audio
+    dailyBudget: 50000, // butun sayt uchun kuniga eng ko'p belgi (0 = cheklanmagan)
+    live: true, // jonli ovozli suhbatda ham ElevenLabs
+    tags: true, // hissiyot teglari ([excited], [laughs]...) — biroz ko'proq belgi sarflaydi
+    fallback: true, // ElevenLabs ishlamasa / limit tugasa — Gemini ovozi
+    pricePer1k: 0, // 1000 belgi narxi, $ (0 = model narxi bo'yicha)
   },
 });
 
@@ -159,7 +186,45 @@ export function sanitizeSettings(input) {
     rate: toInt(merged.stars?.rate, 20, 5000, d.stars.rate),
   };
 
-  return { announcement, maintenance, features, limits, voice, stars };
+  const elevenlabs = sanitizeEleven(merged.elevenlabs, d.elevenlabs);
+
+  return { announcement, maintenance, features, limits, voice, stars, elevenlabs };
+}
+
+/** v3.1.0: ElevenLabs bo'limini tozalash — noma'lum qiymatlar standartga qaytadi. */
+function sanitizeEleven(src, d) {
+  const e = src && typeof src === 'object' ? src : {};
+  const voiceId = (v) => (typeof v === 'string' && EL_VOICE_ID_RE.test(v.trim()) ? v.trim() : '');
+  const seen = new Set();
+  const voices = [];
+  for (const v of Array.isArray(e.voices) ? e.voices : []) {
+    const id = voiceId(v?.id);
+    if (!id || seen.has(id) || voices.length >= 30) continue;
+    const gender = v?.gender === 'male' ? 'male' : v?.gender === 'female' ? 'female' : '';
+    const name = toText(v?.name, 40);
+    if (!gender || !name) continue;
+    seen.add(id);
+    voices.push({ id, name, gender, hint: toText(v?.hint, 80) });
+  }
+  const hidden = [...new Set((Array.isArray(e.hidden) ? e.hidden : []).map(voiceId).filter(Boolean))].slice(0, 60);
+  const daily = {};
+  for (const p of EL_PLAN_IDS) daily[p] = toInt(e.daily?.[p], 0, 1000, d.daily[p]);
+  const price = Number(e.pricePer1k);
+  return {
+    enabled: toBool(e.enabled, d.enabled),
+    model: EL_MODEL_IDS.includes(e.model) ? e.model : '',
+    female: voiceId(e.female),
+    male: voiceId(e.male),
+    voices,
+    hidden,
+    maxChars: toInt(e.maxChars, 100, 5000, d.maxChars),
+    daily,
+    dailyBudget: toInt(e.dailyBudget, 0, 50_000_000, d.dailyBudget),
+    live: toBool(e.live, d.live),
+    tags: toBool(e.tags, d.tags),
+    fallback: toBool(e.fallback, d.fallback),
+    pricePer1k: Number.isFinite(price) && price >= 0 && price <= 10 ? Math.round(price * 10000) / 10000 : d.pricePer1k,
+  };
 }
 
 function toInt(v, min, max, fallback) {

@@ -5,9 +5,34 @@
 // oynasida foydalanuvchiga ko'rsatiladi (page.jsx'da localStorage bilan
 // solishtirib, versiya oshgan bo'lsa avtomatik chiqadi).
 // ============================================================
-export const APP_VERSION = '3.0.0';
+export const APP_VERSION = '3.2.0';
  
 export const CHANGELOG = [
+  {
+    version: '3.2.0',
+    items: [
+      '💬 Kod boʻlimi endi Chat bilan bir xil: bitta katta yozish qatori, oddiy soʻz bilan yozasiz',
+      '💻 Yozgan ishingizni AI kompyuteringizning oʻzida bajaradi: fayllar, ilovalar, sozlamalar, video va oʻyinlar',
+      '🌐 Ilovasiz ham ishlaydi: brauzerda papka tanlab, fayllarni saralash, hisob-kitob, video yasash mumkin',
+      '👋 Birinchi kirishda qisqa tanishuv chiqadi; keyin faqat «Nimalar qila oladi» bosilganda',
+      '🔑 Tuzatildi: kompyuter ilovasida «Google bilan kirish» 404 xato bermaydi',
+    ],
+  },
+  {
+    version: '3.1.0',
+    items: [
+      '🎙 Yangi oʻzbekcha ovozlar (ElevenLabs): Dilzoda, Laylo, Davronbek va boshqalar — ayol/erkak tanlanadi',
+      '🗣 «…haqida ovozli aytib ber» — AI javobni oʻzi ovoz bilan aytadi; matn ham yonida turadi',
+      '▶️ Yangi audio pleyer: toʻlqin, vaqt, oldinga-orqaga surish, yuklab olish; xato boʻlsa — «Qayta urinish»',
+      '⌨️ Code boʻlimida yozish qatori chatdagidek — telefon va planshetda ekran pastida doim koʻrinadi',
+      '💻 Kompyuter kuchi: kuchli kompyuterda kod va rasm AI shu yerning oʻzida ishlaydi — limit sarflanmaydi',
+      '🧠 Kompyuter xotirasi: AI muhim narsalarni shifrlangan holda eslab qoladi, xohlasangiz — akkaunt bilan sinxron',
+      '📊 Excel, CSV, JSON fayllarni kompyuterning oʻzida tahlil qilish — fayl serverga yuborilmaydi',
+      '🔐 Xavfsizlik: yangi kompyuter ulansa — xabar; Sozlamalar → Kompyuterlar’dan bir tugma bilan uzish, «Hamma joydan chiqish»',
+      '🛡 Parolni taxmin qilishdan himoya: koʻp notoʻgʻri urinishda kirish vaqtincha yopiladi',
+      '✅ Ilova birinchi ochilganda ruxsatlar ketma-ket soʻraladi; lokal AI foiz bilan yuklanadi',
+    ],
+  },
   {
     version: '3.0.0',
     items: [

@@ -27,7 +27,7 @@ export const PLANS = {
       cooldownHours: 3, // ...dan keyin, shuncha soatdan so'ng qayta ochiladi
     },
     featuresIntro: "Lite'dagi hammasi, plyus:",
-    features: [ 'Kuniga 60 xabargacha', 'Tezroq va sifatliroq javoblar', 'Code: 3D video, ilovalar va kompyuter yordamchisi (kuniga 15)', 'Bepul sinov: har 3 soatda 10 ta xabar' ],
+    features: [ 'Kuniga 60 xabargacha', 'Tezroq va sifatliroq javoblar', 'Kod boʻlimi: AI kompyuteringizda ishlaydi (kuniga 15 vazifa)', 'Bepul sinov: har 3 soatda 10 ta xabar' ],
   },
   max: {
     id: 'max',
@@ -39,7 +39,7 @@ export const PLANS = {
     modelEnv: 'GEMINI_MODEL_MAX',
     paid: true,
     featuresIntro: "Pro'dagi hammasi, plyus:",
-    features: [ 'Kuniga 200 xabargacha', 'Kuchliroq AI modeli', 'Code: kuniga 40 ta loyiha', 'Ustuvor javob tezligi' ],
+    features: [ 'Kuniga 200 xabargacha', 'Kuchliroq AI modeli', 'Kod boʻlimi: kuniga 40 ta vazifa', 'Ustuvor javob tezligi' ],
   },
   promax: {
     // v3.0.0: nomi "Pro Max" → "Ultra". Ichki id 'promax' o'zgarmaydi — mavjud
@@ -53,7 +53,7 @@ export const PLANS = {
     modelEnv: 'GEMINI_MODEL_PROMAX',
     paid: true,
     featuresIntro: "Max'dagi hammasi, plyus:",
-    features: [ 'Kuniga 1000 xabargacha', 'Deyarli cheksiz foydalanish', 'Code: kuniga 100 ta loyiha', 'Eng kuchli model, eng tez javob' ],
+    features: [ 'Kuniga 1000 xabargacha', 'Deyarli cheksiz foydalanish', 'Kod boʻlimi: kuniga 100 ta vazifa', 'Eng kuchli model, eng tez javob' ],
   },
 };
 

@@ -46,11 +46,19 @@ import {
 } from '../../_lib/stars';
 import { sendTelegramText } from '../../_lib/telegram';
 import { PUBLIC_SITE_URL } from '@/lib/site';
-import { isTtsRequest, extractTtsText, detectVoiceHint } from '@/lib/tts-intent';
+import { isTtsRequest, extractTtsText, detectVoiceHint, voiceAnswerQuestion, stripMarkdownForSpeech } from '@/lib/tts-intent';
 import { isUserBlocked, containsProfanity, recordViolation } from '../../_lib/moderation';
 import { recordEvent } from '../../_lib/stats';
 import { getSettings } from '../../_lib/settings';
 import { withRetry, friendlyAiError, autoToolsForPlan, STEP_STATUS_TEXT, NO_SDK_RETRY, isQuotaError, coolDown } from '../../_lib/ai-generation';
+
+// v3.1.0: "ovozli javob" — javob ovozga aylantiriladi (Telegram'da audio + matn).
+const TG_VOICE_ANSWER_RULES = `===== BU JAVOB OVOZGA AYLANTIRILADI =====
+Foydalanuvchi javobni OVOZDA eshitmoqchi — tizim javobingizni o'zi ovozga aylantiradi.
+- Og'zaki, tabiiy so'zlashuv uslubida yoz: odatda 3–8 gap, 1500 belgidan oshmasin.
+- Markdown, jadval, ro'yxat belgilari, kod bloki, emoji va havolalarni ISHLATMA.
+- Foydalanuvchi qaysi tilda yozgan bo'lsa, o'sha tilda javob ber.
+- "Ovoz chiqara olmayman" dema. [[ESLA: ...]] va [[TAKLIF: ...]] belgilarini yozma.`;
 
 // ============================================================
 // Telegram bot — /api/chat (veb-chat) bilan BIR XIL AI mantig'ini
@@ -80,6 +88,7 @@ const SITE_URL = PUBLIC_SITE_URL; // v2.8.0: rasmiy domen (ilgari vercel.app)
 
 const linkTokenKey = (token) => `tg:tglink-token:${token}`;
 const linkedEmailKey = (tgUserId) => `tg:telegram-link:${tgUserId}`;
+const reverseLinked = new Set(); // v3.1.0: shu jarayonda teskari bog'lanish yozilgan email'lar
 const sessionKey = (tgUserId) => `tg:telegram-session:${tgUserId}`;
 const updateSeenKey = (updateId) => `tg:telegram-update:${updateId}`;
 
@@ -256,6 +265,8 @@ export async function POST(req) {
       const email = await redis.get(linkTokenKey(token));
       if (email) {
         await redis.set(linkedEmailKey(tgUserId), email);
+        // v3.1.0: teskari bog'lanish — xavfsizlik xabarlari (yangi kompyuter ulandi) shu chatga boradi.
+        await redis.set(`tg:email-telegram:${String(email).toLowerCase()}`, String(chatId)).catch(() => {});
         await redis.del(linkTokenKey(token));
         await sendTelegramMessage(
           chatId,
@@ -289,6 +300,11 @@ export async function POST(req) {
       `Hali hisobingiz bog'lanmagan, jigar 🙂\n\nSaytga kiring → Sozlamalar (⚙️) → "Telegram bilan bog'lash":\n${SITE_URL}`
     );
     return Response.json({ ok: true });
+  }
+  // v3.1.0: oldin bog'langanlar uchun teskari bog'lanishni bir marta yozib qo'yamiz.
+  if (!reverseLinked.has(email)) {
+    reverseLinked.add(email);
+    redis.set(`tg:email-telegram:${String(email).toLowerCase()}`, String(chatId), { nx: true }).catch(() => {});
   }
 
   if (await isUserBlocked(email)) {
@@ -452,6 +468,48 @@ export async function POST(req) {
     return Response.json({ ok: true });
   }
  
+  // --- v3.1.0: "... ovozli javob ber" — Gemini javob yozadi, keyin ovozga aylantiriladi ---
+  const voiceAsk = text && !message.photo && !message.document ? voiceAnswerQuestion(text) : null;
+  if (voiceAsk) {
+    let answer = '';
+    try {
+      await sendTelegramChatAction(chatId, 'typing');
+      const systemInstruction = `${buildSystemInstruction(profile, profile?.til)}\n\n${TG_VOICE_ANSWER_RULES}`;
+      const raw = await withRetry(
+        async (m) => {
+          const r = await ai.models.generateContent({ model: m, contents: voiceAsk.question, config: { systemInstruction, temperature: 0.8, maxOutputTokens: 2048 } });
+          const t = String(r?.text || '').trim();
+          if (!t) throw new Error("Bo'sh javob");
+          return t;
+        },
+        { model: MODEL }
+      );
+      answer = extractHiddenTags(raw).cleanText.trim() || raw;
+      await sendTelegramChatAction(chatId, 'record_voice');
+      const speechText = stripMarkdownForSpeech(answer).slice(0, 3000);
+      const out = await speakAs({ ai, email, text: speechText, voice: voiceAsk.voice || undefined, expressive: true, settings, planId: plan?.id, channel: 'telegram' });
+      const note = out.note ? `\n\n${out.note}` : '';
+      // Telegram audio izohi 1024 belgigacha — uzun javob avval alohida matn bo'lib boradi.
+      if (answer.length > 850) await sendTelegramMessage(chatId, answer);
+      await sendTelegramAudio(chatId, Buffer.from(out.mp3, 'base64'), 'toshkentgpt-javob.mp3', `${out.label}${answer.length > 850 ? '' : `\n\n${answer}`}${note}`);
+      await applyUsage();
+      recordEvent({ channel: 'telegram', kind: 'ovoz', email, ok: true, ms: Date.now() - startedAt, model: out.engine === 'elevenlabs' ? out.model : out.voiceName });
+    } catch (error) {
+      if (answer) {
+        // Javob tayyor — ovozi chiqmasa ham matnni yuboramiz.
+        const why = error instanceof VoiceError ? error.message : "Ovozini tayyorlab boʻlmadi — birozdan keyin qayta urinib koʻring.";
+        await sendTelegramMessage(chatId, `${answer}\n\n(${why})`);
+        await applyUsage();
+        recordEvent({ channel: 'telegram', kind: 'ovoz', email, ok: false, ms: Date.now() - startedAt, error: error?.message });
+        return Response.json({ ok: true });
+      }
+      console.error('Telegram ovozli javob xatosi:', error);
+      recordEvent({ channel: 'telegram', kind: 'ovoz', email, ok: false, ms: Date.now() - startedAt, error: error?.message });
+      await sendTelegramMessage(chatId, friendlyAiError(error));
+    }
+    return Response.json({ ok: true });
+  }
+
   // --- "/ovoz <matn>" yoki "... ovozga aylantirib ber" — MP3 ovoz (v2.4.1) ---
   if (text && !message.photo && !message.document && isTtsRequest(text)) {
     const hint = detectVoiceHint(text);
@@ -463,11 +521,11 @@ export async function POST(req) {
     try {
       await sendTelegramChatAction(chatId, 'record_voice');
       const speechText = await polishForSpeech(ai, rawSpeech.slice(0, 3000));
-      const out = await speakAs({ ai, email, text: speechText, voice: hint.voice || undefined, expressive: true, settings });
-      const note = out.voice === 'clone' ? `\n\n🎙 Klon ovoz: yana ${out.credits} ta qoldi` : '';
+      const out = await speakAs({ ai, email, text: speechText, voice: hint.voice || undefined, expressive: true, settings, planId: plan?.id, channel: 'telegram' });
+      const note = (out.voice === 'clone' ? `\n\n🎙 Klon ovoz: yana ${out.credits} ta qoldi` : '') + (out.note ? `\n\n${out.note}` : '');
       await sendTelegramAudio(chatId, Buffer.from(out.mp3, 'base64'), 'toshkentgpt-ovoz.mp3', `${out.label}\n\n${speechText.slice(0, 850)}${note}`);
       await applyUsage();
-      recordEvent({ channel: 'telegram', kind: 'ovoz', email, ok: true, ms: Date.now() - startedAt, model: out.voiceName });
+      recordEvent({ channel: 'telegram', kind: 'ovoz', email, ok: true, ms: Date.now() - startedAt, model: out.engine === 'elevenlabs' ? out.model : out.voiceName });
     } catch (error) {
       if (error instanceof VoiceError) {
         if (error.code === 'NO_CREDITS' && starsEnabled(settings)) {

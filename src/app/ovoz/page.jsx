@@ -23,6 +23,7 @@ import Waveform from '@/components/fx/Waveform';
 import { Sparkles as SparkleField } from '@/components/fx/effects';
 import { PaymentOptions } from '@/components/billing';
 import VoiceRecorder from '@/components/VoiceRecorder';
+import AudioPlayer from '@/components/AudioPlayer';
 import { showToast } from '@/lib/toast';
 
 // ============================================================
@@ -55,7 +56,7 @@ function VoiceOption({ voice, index = 0, selected, playing, loading, onSelect, o
     >
       <button type="button" onClick={onSelect} aria-pressed={selected} className="flex-1 rounded-[20px] px-3.5 pb-12 pt-3 text-left">
         <span className="flex items-center gap-1.5 text-[15.5px] font-bold tracking-tight">
-          {voice.id}
+          {voice.name || voice.id}
           {selected && <span className="h-1.5 w-1.5 rounded-full bg-[var(--tg-gold-hi)] shadow-[0_0_8px_var(--tg-gold-hi)]" />}
         </span>
         <span className="mt-0.5 line-clamp-2 block text-[11.5px] leading-snug text-[var(--tg-text-3)]">{voice.hint}</span>
@@ -63,7 +64,7 @@ function VoiceOption({ voice, index = 0, selected, playing, loading, onSelect, o
       <button
         type="button"
         onClick={onPlay}
-        aria-label={`${voice.id} ovozini tinglash`}
+        aria-label={`${voice.name || voice.id} ovozini tinglash`}
         className={`absolute bottom-2.5 right-2.5 flex h-9 w-9 items-center justify-center rounded-full transition ${
           playing
             ? 'bg-[var(--tg-neon)] text-[#04201d] shadow-[0_0_18px_-2px_var(--tg-neon)]'
@@ -162,7 +163,8 @@ export default function OvozPage() {
   const [expressive, setExpressive] = useState(true);
   const [busy, setBusy] = useState(false);
   const [audioPlaying, setAudioPlaying] = useState(false);
-  const [result, setResult] = useState(null); // { url, label }
+  const [result, setResult] = useState(null); // { url, label, note }
+  const [genError, setGenError] = useState(''); // v3.1.0: pleerda xato + «Qayta urinish»
   const [buyOpen, setBuyOpen] = useState(false);
   const [wizard, setWizard] = useState(false);
   const [preview, setPreview] = useState(null); // klon namunasi URL
@@ -268,6 +270,7 @@ export default function OvozPage() {
     }
     setBusy(true);
     setResult(null);
+    setGenError('');
     try {
       const res = await fetch('/api/tts', {
         method: 'POST',
@@ -275,13 +278,16 @@ export default function OvozPage() {
         body: JSON.stringify({ text: body, voice: mode === 'clone' ? 'clone' : picked[mode], expressive }),
       });
       const data = await res.json().catch(() => null);
-      if (!res.ok || !data?.audio) throw new Error(data?.error || 'Ovoz yaratib boʻlmadi.');
+      if (!res.ok || !(data?.audio || data?.url)) throw new Error(data?.error || 'Ovoz yaratib boʻlmadi.');
       if (resultUrl.current) URL.revokeObjectURL(resultUrl.current);
-      resultUrl.current = b64ToUrl(data.audio);
-      setResult({ url: resultUrl.current, label: data.label });
+      resultUrl.current = data.audio ? b64ToUrl(data.audio) : '';
+      setResult({ url: resultUrl.current || data.url, label: data.label, note: data.note || '' });
       if (typeof data.credits === 'number') setSt((s) => ({ ...s, credits: data.credits }));
+      if (st?.engine === 'elevenlabs' && st?.quota && mode !== 'clone') {
+        setSt((s) => (s?.quota ? { ...s, quota: { ...s.quota, used: Math.min(s.quota.limit, s.quota.used + (data.engine === 'elevenlabs' ? 1 : 0)) } } : s));
+      }
     } catch (err) {
-      showToast(err.message, 'error');
+      setGenError(err.message || 'Ovoz yaratib boʻlmadi.');
     } finally {
       setBusy(false);
     }
@@ -399,6 +405,16 @@ export default function OvozPage() {
               )}
             </div>
           ) : (
+            <>
+            {st.engine === 'elevenlabs' && st.quota && (
+              <p className="px-1 text-[12px] text-[var(--tg-text-3)]" data-testid="el-quota">
+                Oʻzbekcha jonli ovozlar (ElevenLabs) · bugun{' '}
+                <b className="tabular-nums text-[var(--tg-text-1)]">
+                  {Math.min(st.quota.used, st.quota.limit)}/{st.quota.limit}
+                </b>
+                {st.quota.limit > 0 && st.quota.used >= st.quota.limit ? ' — limit tugadi, standart ovozda tayyorlanadi' : ''}
+              </p>
+            )}
             <div className="grid grid-cols-2 gap-2.5 [perspective:1000px] sm:grid-cols-4">
               {voicesOf(mode).map((v, i) => (
                 <VoiceOption
@@ -413,6 +429,7 @@ export default function OvozPage() {
                 />
               ))}
             </div>
+            </>
           )}
         </div>
       </Section>
@@ -434,21 +451,30 @@ export default function OvozPage() {
             <span className="relative">{busy ? 'Ovoz tayyorlanmoqda…' : mode === 'clone' ? 'Oʻz ovozimda oʻqish · 1 kredit' : 'Ovozga aylantirish'}</span>
           </button>
         </div>
+        {busy && (
+          <div className="tg-panel space-y-1 p-4" data-testid="tts-loading">
+            <AudioPlayer state="loading" flush />
+          </div>
+        )}
+        {!busy && genError && (
+          <div className="tg-panel space-y-1 p-4" data-testid="tts-error">
+            <AudioPlayer state="error" error={genError} onRetry={generate} flush />
+          </div>
+        )}
         {result && (
           <div className="tg-panel tg-panel-accent space-y-3 p-4" data-testid="tts-result">
             <p className="flex items-center gap-2 text-[13.5px] font-semibold">
               <BadgeCheck size={16} className="text-[var(--tg-teal)]" /> Tayyor — {result.label}
             </p>
-            <audio
-              controls
-              autoPlay
+            {result.note && <p className="text-[12px] text-[var(--tg-text-3)]">{result.note}</p>}
+            <AudioPlayer
               src={result.url}
-              className="h-10 w-full"
-              onPlay={() => setAudioPlaying(true)}
-              onPause={() => setAudioPlaying(false)}
-              onEnded={() => setAudioPlaying(false)}
+              filename="toshkentgpt-ovoz.mp3"
+              autoPlay
+              flush
+              onPlayingChange={(_, playing) => setAudioPlaying(playing)}
             />
-            <a href={result.url} download="toshkentgpt-ovoz.mp3" className="tg-btn tg-btn-secondary h-10 w-full text-[13.5px]">
+            <a href={result.url} download="toshkentgpt-ovoz.mp3" target="_blank" rel="noopener noreferrer" className="tg-btn tg-btn-secondary h-10 w-full text-[13.5px]">
               <Download size={15} />
               <span className="relative">MP3 yuklab olish</span>
             </a>

@@ -282,6 +282,11 @@ setTimeout(() => slowApprover.cancel('tx'), 100);
 const pr = await pending;
 ok(!pr.ok, 'kutilayotgan ruxsat bekor qilinadi');
 
+// v1.2.0: sahifa almashganda hamma kutayotgan ruxsat oynasi yopiladi
+const two = ['t1', 't2'].map((t) => slowApprover.run({ taskId: t, name: 'run_command', args: { command: 'echo a', explanation: 'x' } }));
+setTimeout(() => slowApprover.cancelAll(), 100);
+ok((await Promise.all(two)).every((r) => !r.ok), 'sahifa almashsa — barcha ruxsat oynalari yopiladi');
+
 console.log(`\n${fail ? '❌' : '✅'} ${pass} ta oʻtdi, ${fail} ta xato`);
 fs.rmSync(tmpHome, { recursive: true, force: true });
 process.exit(fail ? 1 : 0);

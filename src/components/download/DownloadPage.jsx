@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { Download, Monitor, Apple, Terminal, Smartphone, ShieldCheck, Eye, Ban, Check, Lock, ArrowRight, Info } from 'lucide-react';
 import { PageShell, Card, Section, Row, Callout, Badge } from '@/components/ui/kit';
 import { Icon3D } from '@/components/fx/effects';
+import DownloadOverlay from './DownloadOverlay';
+import { detectOS, detectMacArch, primaryFileKey, FILE_NAME, FILE_OS, INSTALL, OPEN_HINT } from './os';
 
 // ============================================================
 // v3.0.0: ToshkentGPT kompyuter ilovasini yuklab olish sahifasi.
@@ -15,59 +17,14 @@ import { Icon3D } from '@/components/fx/effects';
 
 const OS_ICON = { windows: Monitor, mac: Apple, linux: Terminal };
 
-function detectOS() {
-  if (typeof navigator === 'undefined') return 'unknown';
-  const ua = navigator.userAgent || '';
-  const p = navigator.userAgentData?.platform || navigator.platform || '';
-  if (/Android/i.test(ua)) return 'android';
-  if (/iPhone|iPad|iPod/i.test(ua) || (/Mac/i.test(p) && navigator.maxTouchPoints > 1)) return 'ios';
-  if (/Win/i.test(p) || /Windows/i.test(ua)) return 'windows';
-  if (/Mac/i.test(p) || /Mac OS X/i.test(ua)) return 'mac';
-  if (/Linux|X11|CrOS/i.test(`${p} ${ua}`)) return 'linux';
-  return 'unknown';
-}
-
-async function detectMacArch() {
-  try {
-    const v = await navigator.userAgentData?.getHighEntropyValues?.(['architecture']);
-    if (v?.architecture) return v.architecture === 'arm' ? 'arm' : 'intel';
-  } catch {}
-  try {
-    const gl = document.createElement('canvas').getContext('webgl');
-    const ext = gl?.getExtension('WEBGL_debug_renderer_info');
-    const r = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
-    if (/Apple (M\d|GPU)/i.test(r)) return 'arm';
-    if (/Intel|AMD|Radeon|NVIDIA/i.test(r)) return 'intel';
-  } catch {}
-  return 'arm';
-}
-
 const CAPABILITIES = [
   { icon: 'miya', title: 'Kompyuteringizni tekshiradi', text: '«Nega sekin?» — protsessor, xotira, disk va fondagi dasturlarni koʻrib, sababini oddiy tilda aytadi.' },
   { icon: 'sozlamalar', title: 'Sozlamalarni oʻzgartiradi', text: 'Tungi rejim, yorqinlik, ovoz, Wi-Fi, ishga tushadigan dasturlar — aytsangiz kifoya.' },
   { icon: 'fayllar', title: 'Fayllarni tartiblaydi', text: 'Yuklamalarni turlarga ajratadi, joy egallayotgan katta fayllarni topadi, keraksizini koʻrsatadi.' },
   { icon: 'kod', title: 'Dastur oʻrnatadi, loyiha yasaydi', text: 'VS Code, Telegram, Python — rasmiy manbadan oʻrnatadi. Sayt yoki skriptni yozib, oʻzi ishga tushiradi.' },
   { icon: 'robot', title: 'Agent yaratadi', text: 'Har kuni zaxira nusxa, har soatda disk tekshiruvi — jadval boʻyicha, ToshkentGPT yopiq boʻlsa ham ishlaydi.' },
-  { icon: 'video', title: '3D video — kompyuter kuchi bilan', text: 'Code rejimidagi 3D animatsiyalar videokartangizda MP4 ga aylanadi va Yuklamalar papkasiga tushadi.' },
+  { icon: 'video', title: 'Video va oʻyin yasaydi', text: 'Gʻoyani yozasiz — animatsiyali video, 3D sahna yoki oʻyin tayyor boʻladi. Video kompyuteringizda MP4 ga aylanadi va Yuklamalar papkasiga tushadi.' },
 ];
-
-const INSTALL = {
-  windows: [
-    'Faylni yuklab oling va oching.',
-    '«Windows kompyuteringizni himoya qildi» degan koʻk oyna chiqsa — «Batafsil» → «Baribir ishga tushirish» ni bosing. Bu ilova hali Microsoft sertifikati bilan imzolanmagani uchun chiqadi.',
-    'Oʻrnatish tugagach, ToshkentGPT ish stoli va Start menyusida paydo boʻladi.',
-  ],
-  mac: [
-    '.dmg faylni oching va ToshkentGPT belgisini Applications papkasiga torting.',
-    'Birinchi ochishda «tekshirib boʻlmadi» desa: System Settings → Privacy & Security → pastdagi «Open Anyway» tugmasi.',
-    'Keyingi safar odatdagidek ochiladi.',
-  ],
-  linux: [
-    'Ubuntu/Debian: yuklangan papkada terminalni oching va «sudo apt install ./ToshkentGPT-linux-x64.deb» deb yozing.',
-    'Boshqa tizimlar: AppImage faylga ishga tushirish huquqini bering (chmod +x) va oching. Ubuntu 24.04 da «libfuse2t64» paketi kerak boʻlishi mumkin.',
-    'Ilova menyuda «ToshkentGPT» nomi bilan chiqadi.',
-  ],
-};
 
 /** Hero'dagi ilova ko'rinishi: AI amallari va kompyuterning o'z "Ruxsat berasizmi?" oynasi. */
 function AppPreview() {
@@ -83,7 +40,7 @@ function AppPreview() {
           <span className="h-2.5 w-2.5 rounded-full bg-[#ff5f57]" />
           <span className="h-2.5 w-2.5 rounded-full bg-[#febc2e]" />
           <span className="h-2.5 w-2.5 rounded-full bg-[#28c840]" />
-          <span className="ml-2 text-[11.5px] font-semibold text-[var(--tg-text-3)]">ToshkentGPT — Kompyuter</span>
+          <span className="ml-2 text-[11.5px] font-semibold text-[var(--tg-text-3)]">ToshkentGPT — Code</span>
         </div>
         <div className="space-y-2.5 p-4">
           <p className="tg-in rounded-2xl bg-[var(--tg-hover)] px-3.5 py-2.5 text-[12.5px] text-[var(--tg-text-2)]" style={{ '--d': '250ms' }}>
@@ -132,6 +89,7 @@ export default function DownloadPage({ release, urls }) {
   const [installEvt, setInstallEvt] = useState(null);
   const [installed, setInstalled] = useState(false);
   const [desktop, setDesktop] = useState(null);
+  const [dl, setDl] = useState(null); // v3.1.0: yuklab olish yo'riqnomasi (qaysi fayl)
 
   useEffect(() => {
     const o = detectOS();
@@ -153,7 +111,7 @@ export default function DownloadPage({ release, urls }) {
 
   // 'none' — reliz hali yo'q (GitHub Actions yig'yapti); 'unknown' — GitHub javob bermadi, havolalar baribir ishlaydi.
   const ready = release?.status !== 'none';
-  const primaryKey = os === 'windows' ? 'windows' : os === 'mac' ? (macArch === 'intel' ? 'macIntel' : 'macArm') : os === 'linux' ? 'linuxDeb' : null;
+  const primaryKey = primaryFileKey(os, macArch);
   const mobile = os === 'android' || os === 'ios';
   const rows = useMemo(
     () => [
@@ -170,11 +128,17 @@ export default function DownloadPage({ release, urls }) {
   const primaryLabel = { windows: 'Windows uchun yuklab olish', macArm: 'Mac (Apple M) uchun yuklab olish', macIntel: 'Mac (Intel) uchun yuklab olish', linuxDeb: 'Linux uchun yuklab olish' }[primaryKey];
   const installOs = os === 'mac' || os === 'linux' ? os : 'windows';
 
+  // v3.1.0: yuklab olish bosilganda — fayl brauzerda yuklanadi, ustida jonli yo'riqnoma ochiladi.
+  const openGuide = (key) => {
+    if (!key || !urls[key]) return;
+    setDl({ key, file: FILE_NAME[key], sizeMB: release?.files?.[key]?.sizeMB, url: urls[key], os: FILE_OS[key] });
+  };
+
   const hero = (
     <section className="grid items-center gap-8 pt-1 lg:grid-cols-[1.05fr_1fr] lg:gap-10">
       <div className="min-w-0">
         <p className="tg-in mb-3 inline-flex items-center gap-2 rounded-full border border-[var(--tg-border)] bg-[var(--tg-surface)] px-3 py-1 text-[12px] text-[var(--tg-text-2)]" style={{ '--d': '60ms' }}>
-          <span className="h-1.5 w-1.5 rounded-full bg-[var(--tg-neon)] shadow-[0_0_8px_var(--tg-neon)]" /> Yangi: Kompyuter yordamchisi
+          <span className="h-1.5 w-1.5 rounded-full bg-[var(--tg-neon)] shadow-[0_0_8px_var(--tg-neon)]" /> Windows, macOS va Linux
         </p>
         <h2 className="tg-in text-[34px] font-extrabold leading-[1.05] tracking-tight sm:text-[46px]" style={{ fontFamily: 'var(--font-display)', '--d': '120ms' }}>
           <span className="tg-gradient-text">ToshkentGPT endi kompyuteringizda ishlaydi</span>
@@ -190,7 +154,7 @@ export default function DownloadPage({ release, urls }) {
                 <>Yangi versiya chiqqan: <b>{release.version}</b>. Pastdan yuklab oling va ustidan oʻrnating.</>
               ) : (
                 <>
-                  Kompyuter rejimi: <Link href="/code?rejim=kompyuter" className="underline underline-offset-2">Code → Kompyuter</Link>
+                  Vazifani shu yerda yozing: <Link href="/code" className="underline underline-offset-2">Kod boʻlimini ochish</Link>
                 </>
               )}
             </Callout>
@@ -203,7 +167,7 @@ export default function DownloadPage({ release, urls }) {
           ) : (
             <div className="flex flex-col items-start gap-2.5">
               {ready && primaryKey ? (
-                <a href={urls[primaryKey]} className="tg-cta inline-flex h-12 items-center px-6 text-[15px]" data-testid="dl-primary">
+                <a href={urls[primaryKey]} onClick={() => openGuide(primaryKey)} className="tg-cta inline-flex h-12 items-center px-6 text-[15px]" data-testid="dl-primary">
                   <span className="relative inline-flex items-center gap-2">
                     <PrimaryIcon size={17} /> {primaryLabel}
                   </span>
@@ -262,10 +226,19 @@ export default function DownloadPage({ release, urls }) {
         <Row icon={Eye} tone="sky" label="Koʻrish — soʻramasdan" hint="Kompyuter haqidagi maʼlumot va papkalar roʻyxati faqat oʻqiladi, hech narsa oʻzgarmaydi." />
         <Row icon={ShieldCheck} tone="teal" label="Oʻzgartirish — faqat ruxsatingiz bilan" hint="Buyruq, fayl yoki sozlamadan oldin kompyuteringizning oʻz oynasida aynan nima qilinishi koʻrsatiladi. «Rad etish» — doim birinchi tanlov." />
         <Row icon={Ban} tone="red" label="Xavfli amallar — umuman yoʻq" hint="Diskni oʻchirish, antivirusni oʻchirish, parol, brauzer va Telegram maʼlumotlariga kirish bloklangan. Har bir amal jurnalga yoziladi." />
-        <Row icon={Lock} tone="gold" label="Kompyuter rejimi — Pro, Max va Ultra’da" hint="Ilovaning oʻzi bepul: Chat va boshqa imkoniyatlar tarifingizga koʻra ishlaydi." href="/tariflar" />
+        <Row icon={Lock} tone="gold" label="Kod boʻlimi: Pro, Max va Ultra’da" hint="Ilovaning oʻzi bepul: Chat va boshqa imkoniyatlar tarifingizga koʻra ishlaydi." href="/tariflar" />
       </Section>
 
-      <section id="barcha" className="scroll-mt-24">
+      <section
+        id="barcha"
+        className="scroll-mt-24"
+        onClickCapture={(e) => {
+          const a = e.target.closest?.('a[href]');
+          if (!a || !ready) return;
+          const key = rows.find((r) => urls[r.key] && a.getAttribute('href') === urls[r.key])?.key;
+          if (key) openGuide(key);
+        }}
+      >
         <Section title="Barcha versiyalar" hint={!ready ? 'Fayllar tayyorlanmoqda' : release?.version ? `Versiya ${release.version}${release.publishedAt ? ` · ${new Date(release.publishedAt).toLocaleDateString('ru-RU')}` : ''}` : 'Eng soʻnggi versiya'}>
           {rows.map((r) => (
             <Row
@@ -300,7 +273,7 @@ export default function DownloadPage({ release, urls }) {
       </Section>
 
       <section id="telefon" className="scroll-mt-24">
-        <Section title="Telefon uchun" hint="Telefonda Chat, ovoz, rasm va boshqa imkoniyatlar ishlaydi. Kompyuter rejimi — faqat kompyuter ilovasida." plain>
+        <Section title="Telefon uchun" hint="Telefonda Chat, ovoz, rasm va boshqa imkoniyatlar ishlaydi. Dastur va sozlamalar bilan ishlash esa faqat kompyuter ilovasida." plain>
           <div className="grid gap-3 sm:grid-cols-2">
             <Card className="p-5">
               <p className="flex items-center gap-2 text-[15px] font-bold">
@@ -337,11 +310,13 @@ export default function DownloadPage({ release, urls }) {
         </Section>
       </section>
 
+      {dl && <DownloadOverlay item={dl} openHint={OPEN_HINT[dl.os] || ''} onClose={() => setDl(null)} />}
+
       <p className="flex flex-wrap items-center justify-center gap-x-2 px-2 text-center text-[12.5px] text-[var(--tg-text-4)]">
         Savollar boʻlsa — <Link href="/yordam" className="underline underline-offset-2">Yordam markazi</Link>
         <ArrowRight size={12} aria-hidden="true" />
         <Link href="/code" className="underline underline-offset-2">
-          Code rejimi
+          Kod boʻlimi
         </Link>
       </p>
     </PageShell>

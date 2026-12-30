@@ -15,12 +15,15 @@
 // gapira oladi; har bir IPC so'rovi qaysi sahifadan kelgani tekshiriladi.
 // ============================================================
 
-const { app, BrowserWindow, ipcMain, shell, dialog, Menu, session, Notification, screen, net, nativeTheme } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, Menu, session, Notification, screen, net, nativeTheme, safeStorage, systemPreferences } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const { createToolRunner } = require('./agent/tools');
 const { createApprover, tmpReviewDir } = require('./agent/approve');
+const { createLocalAI } = require('./agent/localai');
+const { createMemory } = require('./agent/memory');
+const { isInside } = require('./agent/safety');
 
 const PROD_SITE = 'https://www.toshkentgpt.uz';
 const IS_DEV = !app.isPackaged;
@@ -30,6 +33,8 @@ const SITE_ORIGIN = new URL(SITE).origin;
 const ALLOWED_ORIGINS = new Set([SITE_ORIGIN, ...(SITE === PROD_SITE ? ['https://toshkentgpt.uz'] : [])]);
 const EXTERNAL_PROTOCOLS = new Set(['http:', 'https:', 'mailto:', 'tg:']);
 const WORKSPACE = path.join(os.homedir(), 'ToshkentGPT');
+// v1.1.0: birinchi ishga tushirishdagi "Ruxsatlar va lokal AI" oynasi versiyasi.
+const ONBOARD_VERSION = 2;
 
 if (IS_DEV && process.env.TG_DESKTOP_USERDATA) app.setPath('userData', process.env.TG_DESKTOP_USERDATA);
 
@@ -82,6 +87,31 @@ const osShell = IS_TEST
     }
   : shell;
 const approver = createApprover({ dialog, shell: osShell, getWindow: () => mainWindow, isTest: IS_TEST, reviewDir: tmpReviewDir(WORKSPACE) });
+
+// v1.1.0: kompyuterdagi shifrlangan xotira va lokal AI (kod va rasm).
+let memoryStore = null;
+function getMemory() {
+  if (!memoryStore) memoryStore = createMemory({ file: path.join(app.getPath('userData'), 'xotira.bin'), safeStorage });
+  return memoryStore;
+}
+function sendToWindow(channel, data) {
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, data);
+  } catch {}
+}
+let localAI = null;
+function getLocalAI() {
+  if (!localAI) {
+    let test = null;
+    if (IS_TEST && process.env.TG_DESKTOP_LOCALAI_TEST) {
+      try {
+        test = JSON.parse(fs.readFileSync(process.env.TG_DESKTOP_LOCALAI_TEST, 'utf8'));
+      } catch {}
+    }
+    localAI = createLocalAI({ dataDir: app.getPath('userData'), emit: (evt) => sendToWindow('tg:localai:event', evt), test });
+  }
+  return localAI;
+}
 let runner = null;
 function getRunner() {
   if (!runner) {
@@ -95,6 +125,7 @@ function getRunner() {
       workspace: WORKSPACE,
       testMode: IS_TEST,
       protectedDirs: [app.getPath('userData')],
+      memory: getMemory(),
       // AI kompyuterda biror amal bajarayotganda — vazifalar panelida/Dock'da harakatlanuvchi belgi.
       onActivity: (busy) => {
         try {
@@ -161,6 +192,8 @@ handle('tg:info', async () => {
     shell: shellName(),
     locale: app.getLocale(),
     autoApproveRead: getSettings().autoApproveRead,
+    // v1.1.0: lokal AI, xotira va ruxsatlar oynasi bor.
+    features: ['localai', 'memory', 'onboarding', 'analyze'],
   };
 });
 
@@ -204,6 +237,225 @@ handle('tg:open', async (what) => {
     return { ok: !(await osShell.openPath(f)) };
   }
   return { ok: false, error: 'Nomaʼlum' };
+});
+
+// ---------------- v1.1.0: Lokal AI ----------------
+const chatAborts = new Map(); // reqId -> AbortController
+const validReq = (id) => /^[A-Za-z0-9_-]{6,64}$/.test(String(id || ''));
+
+handle('tg:localai:status', async () => getLocalAI().status());
+
+handle('tg:localai:install', async (component, opts) => {
+  // Bitta qism ('text' | 'image') yoki ketma-ket bir nechtasi (['text', 'image']) — sahifa yopilsa ham davom etadi.
+  const list = (Array.isArray(component) ? component : [component]).map(String).filter((c, i, a) => (c === 'text' || c === 'image') && a.indexOf(c) === i);
+  if (!list.length) return { ok: false, error: 'Nomaʼlum qism' };
+  let r = null;
+  for (const c of list) {
+    r = await getLocalAI().install(c, { model: c === 'text' && opts && typeof opts.model === 'string' ? opts.model : undefined });
+    if (!r?.ok) break;
+  }
+  if (r?.ok && Notification.isSupported() && !IS_TEST && mainWindow && !mainWindow.isFocused()) {
+    new Notification({ title: 'ToshkentGPT', body: list.length > 1 ? 'Kod va rasm AI kompyuteringizga oʻrnatildi.' : list[0] === 'image' ? 'Rasm AI kompyuteringizga oʻrnatildi.' : 'Kod AI kompyuteringizga oʻrnatildi.' }).show();
+  }
+  return r;
+});
+
+handle('tg:localai:cancel', async () => ({ ok: getLocalAI().cancelInstall() }));
+
+handle('tg:localai:remove', async (component) => getLocalAI().remove(String(component || '')));
+
+handle('tg:localai:chat', async (req) => {
+  const r = req && typeof req === 'object' ? req : {};
+  if (!validReq(r.reqId)) return { ok: false, error: 'Notoʻgʻri soʻrov' };
+  const messages = Array.isArray(r.messages) ? r.messages.slice(-24).map((m) => ({ role: m?.role === 'assistant' ? 'assistant' : 'user', content: String(m?.content || '').slice(0, 200000) })) : [];
+  if (!messages.length) return { ok: false, error: 'Xabar yoʻq' };
+  const ctrl = new AbortController();
+  chatAborts.set(r.reqId, ctrl);
+  try {
+    const out = await getLocalAI().chat({
+      system: String(r.system || '').slice(0, 60000),
+      messages,
+      maxTokens: r.maxTokens,
+      temperature: typeof r.temperature === 'number' ? r.temperature : 0.6,
+      signal: ctrl.signal,
+      onDelta: (text) => sendToWindow('tg:localai:delta', { reqId: r.reqId, text }),
+    });
+    return { ok: true, ...out };
+  } catch (err) {
+    return { ok: false, error: String(err?.message || err).slice(0, 500), aborted: ctrl.signal.aborted };
+  } finally {
+    chatAborts.delete(r.reqId);
+  }
+});
+
+handle('tg:localai:chat-cancel', async (reqId) => {
+  if (reqId === '*') {
+    for (const c of chatAborts.values()) c.abort();
+    return { ok: true };
+  }
+  const c = chatAborts.get(String(reqId || ''));
+  if (c) c.abort();
+  return { ok: Boolean(c) };
+});
+
+handle('tg:localai:image', async (req) => {
+  const r = req && typeof req === 'object' ? req : {};
+  if (!validReq(r.reqId)) return { ok: false, error: 'Notoʻgʻri soʻrov' };
+  const ctrl = new AbortController();
+  chatAborts.set(r.reqId, ctrl);
+  try {
+    const out = await getLocalAI().image({
+      prompt: String(r.prompt || ''),
+      width: r.width,
+      height: r.height,
+      steps: r.steps,
+      signal: ctrl.signal,
+      onProgress: (percent) => sendToWindow('tg:localai:image-progress', { reqId: r.reqId, percent }),
+    });
+    return { ok: true, ...out };
+  } catch (err) {
+    return { ok: false, error: String(err?.message || err).slice(0, 500), aborted: ctrl.signal.aborted };
+  } finally {
+    chatAborts.delete(r.reqId);
+  }
+});
+
+// ---------------- v1.1.0: Xotira (shifrlangan) ----------------
+handle('tg:memory:list', async (opts) => ({ ok: true, items: getMemory().list({ includeDeleted: Boolean(opts?.includeDeleted) }), sync: getMemory().getSync(), encrypted: getMemory().encrypted(), syncedAt: getMemory().syncedAt() }));
+handle('tg:memory:add', async (item) => ({ ok: true, item: getMemory().add({ text: item?.text, kind: item?.kind }) }));
+handle('tg:memory:remove', async (id) => ({ ok: getMemory().remove(String(id || '')) }));
+handle('tg:memory:clear', async () => {
+  const ans = await approver.ask({ title: 'Xotirani tozalash', message: 'AI eslab qolgan hamma narsani oʻchirasizmi?', detail: 'Kompyuterdagi xotira tozalanadi. Akkaunt bilan sinxronlash yoqilgan boʻlsa — u yerdan ham oʻchadi.', danger: true });
+  if (!ans.approved) return { ok: false, denied: true };
+  return { ok: getMemory().clear() };
+});
+handle('tg:memory:apply', async (remote) => ({ ok: true, items: getMemory().apply(Array.isArray(remote) ? remote.slice(0, 700) : []) }));
+handle('tg:memory:relevant', async (query) => ({ ok: true, items: getMemory().relevant(String(query || '').slice(0, 2000), { limit: 8, maxChars: 1500 }) }));
+handle('tg:memory:sync', async (on) => ({ ok: true, sync: getMemory().setSync(Boolean(on)) }));
+
+// ---------------- v1.1.0: Birinchi ishga tushirish — ruxsatlar ----------------
+function folderSuggestions() {
+  const home = os.homedir();
+  // Tizim aytgan papka; Linux'da xdg sozlanmagan bo'lsa u uy papkasining o'zini qaytaradi —
+  // unda odatiy nom (~/Documents va h.k.) mavjud bo'lsa, o'shani taklif qilamiz.
+  const get = (name, fallback) => {
+    let p = null;
+    try {
+      p = app.getPath(name);
+    } catch {}
+    if (p && path.resolve(p) !== path.resolve(home)) return p;
+    const alt = path.join(home, fallback);
+    return fs.existsSync(alt) ? alt : null;
+  };
+  const list = [
+    { id: 'workspace', label: 'ToshkentGPT papkasi', path: WORKSPACE, required: true },
+    { id: 'documents', label: 'Hujjatlar', path: get('documents', 'Documents') },
+    { id: 'desktop', label: 'Ish stoli', path: get('desktop', 'Desktop') },
+    { id: 'downloads', label: 'Yuklamalar', path: get('downloads', 'Downloads') },
+    { id: 'pictures', label: 'Rasmlar', path: get('pictures', 'Pictures') },
+  ].filter((f) => f.path && (f.id === 'workspace' || path.resolve(f.path) !== path.resolve(home)));
+  const allowed = getSettings().allowedRoots;
+  return list.map((f) => ({ ...f, exists: f.id === 'workspace' || fs.existsSync(f.path), allowed: f.id === 'workspace' || (Array.isArray(allowed) ? allowed.some((r) => isInside(f.path, r)) : null) }));
+}
+
+const SYSTEM_DIRS = process.platform === 'win32'
+  ? [process.env.SystemRoot || 'C:\\Windows', process.env.ProgramFiles || 'C:\\Program Files', process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', process.env.ProgramData || 'C:\\ProgramData']
+  : ['/System', '/Library', '/usr', '/bin', '/sbin', '/etc', '/var', '/private', '/opt', '/boot', '/dev', '/proc', '/sys', '/root'];
+
+/** Foydalanuvchi tanlagan papka: uy papkasi ichida yoki tashqi disk; tizim papkalari va ilova sozlamalari — yo'q. */
+function folderAllowed(p) {
+  if (typeof p !== 'string' || !p || p.length > 500 || !path.isAbsolute(p)) return false;
+  const r = path.resolve(p);
+  if (isInside(r, app.getPath('userData'))) return false;
+  if (SYSTEM_DIRS.some((d) => d && isInside(r, d))) return false;
+  if (path.parse(r).root === r) return false; // butun disk — yo'q
+  if (isInside(r, os.homedir())) return r !== os.homedir();
+  if (process.platform === 'win32') return true; // D:\Ishlar kabi
+  return /^\/(Volumes|media|mnt|run\/media)\//.test(r);
+}
+
+handle('tg:onboarding:status', async () => {
+  let mic = 'granted';
+  try {
+    if (process.platform === 'darwin' || process.platform === 'win32') mic = systemPreferences.getMediaAccessStatus('microphone');
+  } catch {}
+  return {
+    ok: true,
+    onboarded: getSettings().onboarded === ONBOARD_VERSION,
+    platform: process.platform,
+    folders: folderSuggestions(),
+    allowedRoots: Array.isArray(getSettings().allowedRoots) ? getSettings().allowedRoots : null,
+    notifications: Notification.isSupported(),
+    mic,
+    memory: { sync: getMemory().getSync(), encrypted: getMemory().encrypted(), count: getMemory().list().length },
+  };
+});
+
+handle('tg:onboarding:folders', async (paths) => {
+  const list = Array.isArray(paths) ? paths.slice(0, 20).map(String) : [];
+  const results = [];
+  const roots = [];
+  for (const p of list) {
+    if (!folderAllowed(p)) {
+      results.push({ path: p, ok: false, error: 'Bu papkaga ruxsat berib boʻlmaydi' });
+      continue;
+    }
+    try {
+      fs.mkdirSync(p, { recursive: false });
+    } catch {}
+    try {
+      // macOS shu yerda o'zining "ruxsat berasizmi?" oynasini ko'rsatadi (Hujjatlar, Ish stoli, Yuklamalar).
+      fs.readdirSync(p);
+      roots.push(path.resolve(p));
+      results.push({ path: p, ok: true });
+    } catch (err) {
+      results.push({ path: p, ok: false, error: err?.code === 'EPERM' || err?.code === 'EACCES' ? 'Tizim ruxsat bermadi' : 'Papka topilmadi' });
+    }
+  }
+  saveSettings({ allowedRoots: [...new Set(roots)] });
+  return { ok: true, results, allowedRoots: getSettings().allowedRoots };
+});
+
+handle('tg:onboarding:pick-folder', async () => {
+  const r = await dialog.showOpenDialog(mainWindow, { title: 'AI ishlashi mumkin boʻlgan papkani tanlang', properties: ['openDirectory', 'createDirectory'] });
+  if (r.canceled || !r.filePaths?.[0]) return { ok: false, canceled: true };
+  const p = r.filePaths[0];
+  if (!folderAllowed(p)) return { ok: false, error: 'Bu papkani tanlab boʻlmaydi (tizim papkasi yoki butun disk)' };
+  return { ok: true, path: p };
+});
+
+handle('tg:onboarding:notify-test', async () => {
+  if (!Notification.isSupported()) return { ok: false };
+  new Notification({ title: 'ToshkentGPT', body: 'Bildirishnomalar ishlayapti — AI ishni tugatganda shu yerda xabar beraman.' }).show();
+  return { ok: true };
+});
+
+handle('tg:onboarding:mic', async () => {
+  try {
+    if (process.platform === 'darwin') {
+      const granted = IS_TEST ? true : await systemPreferences.askForMediaAccess('microphone');
+      return { ok: true, status: granted ? 'granted' : 'denied' };
+    }
+    if (process.platform === 'win32') return { ok: true, status: systemPreferences.getMediaAccessStatus('microphone') };
+  } catch {}
+  return { ok: true, status: 'granted' };
+});
+
+handle('tg:onboarding:open-privacy', async (what) => {
+  const pages = {
+    win32: { mic: 'ms-settings:privacy-microphone', files: 'ms-settings:privacy-broadfilesystemaccess', notifications: 'ms-settings:notifications' },
+    darwin: { mic: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone', files: 'x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders', notifications: 'x-apple.systempreferences:com.apple.preference.notifications' },
+  };
+  const url = pages[process.platform]?.[what];
+  if (!url) return { ok: false };
+  await osShell.openExternal(url);
+  return { ok: true };
+});
+
+handle('tg:onboarding:complete', async (opts) => {
+  saveSettings({ onboarded: ONBOARD_VERSION });
+  if (!opts?.stay) setTimeout(() => mainWindow?.loadURL(SITE), 50);
+  return { ok: true };
 });
 
 // Kirish oqimi uchun: faqat shu saytning o'z sahifasini tizim brauzerida ochish mumkin.
@@ -324,7 +576,7 @@ function buildMenu() {
       submenu: [
         { label: 'Chat', accelerator: 'CmdOrCtrl+1', click: go('/') },
         { label: 'Code', accelerator: 'CmdOrCtrl+2', click: go('/code') },
-        { label: 'Kompyuter yordamchisi', accelerator: 'CmdOrCtrl+3', click: go('/code?rejim=kompyuter') },
+        { label: 'Ruxsatlar va lokal AI', accelerator: 'CmdOrCtrl+,', click: go('/desktop/sozlash?qayta=1') },
         { type: 'separator' },
         { role: 'reload', label: 'Yangilash' },
         { role: 'resetZoom', label: 'Asl oʻlcham' },
@@ -398,6 +650,11 @@ function createWindow() {
     openExternalSafe(url);
     return { action: 'deny' };
   });
+  // v1.2.0: sahifa almashsa yoki yangilansa — kutib turgan amal (va uning ruxsat oynasi) bekor qilinadi,
+  // aks holda egasiz qolgan ruxsat oynasi ekranda turib qolardi.
+  wc.on('did-start-navigation', (event) => {
+    if (event.isMainFrame && !event.isSameDocument) runner?.cancelAll();
+  });
   wc.on('did-fail-load', (event, code, desc, url, isMainFrame) => {
     if (!isMainFrame || code === -3 || String(url).startsWith('file:')) return;
     mainWindow?.loadFile(path.join(__dirname, 'offline.html'), { query: { u: url && url.startsWith(SITE_ORIGIN) ? url : SITE } });
@@ -415,7 +672,8 @@ function createWindow() {
     mainWindow = null;
   });
 
-  mainWindow.loadURL(SITE);
+  // v1.1.0: birinchi ishga tushirishda — ruxsatlar va lokal AI oynasi (ketma-ket qadamlar).
+  mainWindow.loadURL(getSettings().onboarded === ONBOARD_VERSION ? SITE : `${SITE}/desktop/sozlash`);
 }
 
 // ---------------- Yangilanish ----------------
@@ -472,5 +730,12 @@ if (GOT_LOCK) {
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
+  });
+
+  // Lokal AI jarayonlari ilova bilan birga yopiladi.
+  app.on('before-quit', () => {
+    try {
+      localAI?.shutdown();
+    } catch {}
   });
 }

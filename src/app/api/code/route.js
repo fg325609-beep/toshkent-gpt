@@ -3,15 +3,18 @@ import { auth } from '@/auth';
 import { PLANS } from '@/app/plans';
 import { getRedis } from '../_lib/redis';
 import { recordEvent } from '../_lib/stats';
-import { codeAccess, usageKey } from '../_lib/code-access';
+import { codeAccess, takeTaskSlot, usageKey } from '../_lib/code-access';
 import { isUserBlocked, containsProfanity } from '../_lib/moderation';
 import { withRetry, friendlyAiError, retryStatusText, modelForPlan, thinkingLevelForPlan, MAX_OUTPUT_TOKENS } from '../_lib/ai-generation';
 import { codeSystemPrompt, codeUserPrompt } from '../_lib/code-prompt';
+import { memoryBlock } from '../_lib/agent-prompt';
 import { CODE_MAX_HTML, CODE_MAX_PROMPT, normalizeAspect, normalizeDuration, extractHtml, titleFromHtml } from '@/lib/code-studio';
 
 // ============================================================
-// v2.9.0: "Code" rejimi — AI kod yozadi (oqim bilan), uni foydalanuvchining
-// o'z kompyuteri brauzerda ishga tushiradi va MP4 ga render qiladi.
+// Code bo'limi — video, 3D, o'yin yasash. AI yozadi (oqim bilan), foydalanuvchining
+// o'z kompyuteri jonlantiradi va MP4 ga render qiladi.
+// v3.2.0: Code suhbatidagi vazifa ichidan chaqiriladi (taskId) — birinchisi vazifaning
+// o'ziga kiradi, avtomatik tuzatish 2 martagacha bepul.
 //
 // GET  — holat: ochiqmi (tarif), bugun nechta ishlatildi, limit.
 // POST — kod yozish / o'zgartirish / xatoni tuzatish. Javob: NDJSON oqimi
@@ -41,10 +44,10 @@ export async function POST(req) {
   if (!API_KEY) return Response.json({ error: "Server sozlamasida xato (API kalit). Admin bilan bog'laning." }, { status: 503 });
 
   const access = await codeAccess(email);
-  if (!access.enabled) return Response.json({ error: 'Code rejimi vaqtincha oʻchirilgan.' }, { status: 503 });
+  if (!access.enabled) return Response.json({ error: 'Kod boʻlimi vaqtincha oʻchirilgan.' }, { status: 503 });
   if (!access.allowed) {
     return Response.json(
-      { error: 'Code rejimi Pro, Max va Ultra tariflarida ochiq.', requiresUpgrade: true, suggestedPlan: 'pro' },
+      { error: 'Kod boʻlimi Pro, Max va Ultra tariflarida ochiq.', requiresUpgrade: true, suggestedPlan: 'pro' },
       { status: 402 }
     );
   }
@@ -66,7 +69,8 @@ export async function POST(req) {
   const redis = getRedis();
   const key = usageKey(email);
   let counted = false;
-  if (redis) {
+  const slot = await takeTaskSlot(redis, email, String(body?.taskId || ''), Boolean(baseHtml && error));
+  if (redis && !slot) {
     try {
       const n = await redis.incr(key);
       if (n === 1) await redis.expire(key, 2 * 24 * 60 * 60);
@@ -82,7 +86,12 @@ export async function POST(req) {
       console.error('[code] limit hisoblagich:', err?.message || err);
     }
   }
+  let slotUsed = Boolean(slot);
   const refund = async () => {
+    if (slotUsed) {
+      slotUsed = false;
+      await slot.refund();
+    }
     if (!counted || !redis) return;
     counted = false;
     await redis.decr(key).catch(() => {});
@@ -92,7 +101,8 @@ export async function POST(req) {
   const model = process.env.GEMINI_MODEL_CODE || modelForPlan(PLANS[access.planId]);
   const contents = codeUserPrompt({ kind, prompt, aspect, duration, baseHtml, error });
   const config = {
-    systemInstruction: codeSystemPrompt({ aspect, duration }),
+    // v3.1.0: kompyuter xotirasidan mos eslatmalar (ilova yuboradi) — qisqartirilib, "ma'lumot" sifatida.
+    systemInstruction: codeSystemPrompt({ aspect, duration }) + memoryBlock(body?.memory),
     maxOutputTokens: MAX_OUTPUT_TOKENS,
     thinkingConfig: { thinkingLevel: thinkingLevelForPlan(access.planId) },
     abortSignal: req.signal,
@@ -130,7 +140,7 @@ export async function POST(req) {
           if (!piece) continue;
           if (!started) {
             started = true;
-            send({ type: 'status', text: 'Kod yozilyapti…' });
+            send({ type: 'status', text: 'Sahna yigʻilyapti…' });
           }
           full += piece;
           send({ type: 'delta', text: piece });
@@ -146,7 +156,7 @@ export async function POST(req) {
           await refund();
           send({
             type: 'error',
-            error: err?.message === 'EMPTY_CODE' ? 'AI toʻliq kod qaytarmadi — qayta urinib koʻring (limit sarflanmadi).' : friendlyAiError(err),
+            error: err?.message === 'EMPTY_CODE' ? 'Natija toʻliq chiqmadi — qayta urinib koʻring (limit sarflanmadi).' : friendlyAiError(err),
           });
           console.error('[code] xato:', err?.message || err);
         }

@@ -162,3 +162,62 @@ export function detectVoiceHint(rawText) {
   return { voice, text: text.replace(/[ \t]{2,}/g, ' ').trim() };
 }
 
+
+// ============================================================
+// v3.1.0: "ovozli javob ber" — savolga AI JAVOB yozadi, keyin u ovozga
+// aylantiriladi (matnni so'zma-so'z o'qishdan farqi shu).
+//   "Toshkent tarixi haqida ovozli aytib ber"       -> javob + ovoz
+//   "ovozli javob ber: Toshkentda qayerga borsa bo'ladi?" -> javob + ovoz
+//   "Salom do'stlar: shu so'zni ovozli aytib ber"   -> o'qish (bu yerga tushmaydi)
+//   "/ovoz Salom"                                   -> o'qish
+// ============================================================
+const VA_NOUN = '(?:ovozli|ovozda|ovoz\\s+bilan|ovozga\\s+solib|audio|овозли|овозда|овоз\\s+билан)';
+const VA_VERB = `(?:javob|tushuntir(?:ib|ing|gin)?|gapir(?:ib|ing|gin)?|ayt(?:ib|ing|gin)?|so${AP}zla(?:b|ng|gin)?|hikoya\\s+qil(?:ib|ing|gin)?|жавоб|тушунтир\\S*|гапир\\S*|айт\\S*)`;
+const VA_END = '(?=$|[\\s,.:;!?—–-])';
+const VOICE_ANSWER_RE = new RegExp(
+  [
+    `${VA_NOUN}\\s+(?:qilib\\s+)?${VA_VERB}${VA_END}`,
+    `(?:javob|жавоб)(?:ni|ini|ingni|ни|ини|ингни)?\\s+(?:ham\\s+)?${VA_NOUN}${VA_END}`,
+    'ответь\\s+голосом',
+    'голосом\\s+(?:ответь|расскажи|объясни)',
+    'голосов\\S*\\s+ответ',
+    '(?:расскажи|объясни)\\s+голосом',
+    '\\b(?:answer|reply|respond|explain|tell\\s+me)\\b[\\s\\S]{0,30}\\b(?:in|with|by)\\s+(?:a\\s+)?voice\\b',
+    '\\bvoice\\s+(?:answer|reply)\\b',
+  ].join('|'),
+  'i'
+);
+const VA_STRONG_RE = /javob|tushuntir|жавоб|тушунтир|ответ|объясн|answer|reply|respond|explain/i;
+const VA_QUESTION_RE = new RegExp(
+  `\\?|haqida|haqda|nima|qanday|qanaqa|nega|nimaga|qachon|qayer|\\bkim\\b|qancha|nechta|o${AP}rgat|про\\s|что|как|почему|зачем|когда|где|\\babout\\b|\\bwhat\\b|\\bhow\\b|\\bwhy\\b|\\bwhen\\b|\\bwhere\\b`,
+  'i'
+);
+const VA_STRIP_RE = new RegExp(
+  `(?:\\b(?:menga|manga|iltimos)\\s+)?(?:${VOICE_ANSWER_RE.source})(?:\\s+(?:qilib|ber(?:ing|chi)?|please|пожалуйста))*`,
+  'gi'
+);
+
+/**
+ * "Ovozli javob" so'rovimi? Bo'lsa — { question, voice } (voice: 'male'|'female'|'clone'|null),
+ * aks holda null (oddiy chat yoki matnni o'qish so'rovi).
+ */
+export function voiceAnswerQuestion(rawText) {
+  const hint = detectVoiceHint(String(rawText || '').trim());
+  const t = hint.text;
+  if (!t || t.length > 2000 || TTS_COMMAND_RE.test(t)) return null;
+  const m = t.match(VOICE_ANSWER_RE);
+  if (!m) return null;
+  if (!VA_STRONG_RE.test(m[0])) {
+    // "…ni ovozli aytib ber": matn alohida berilgan bo'lsa (qo'shtirnoq, ":" , yangi qator) — bu o'qish.
+    const ext = extractTtsText(t, '');
+    if (['quoted', 'split', 'command'].includes(ext.source)) return null;
+    if (!VA_QUESTION_RE.test(t)) return null;
+  }
+  const question = t
+    .replace(VA_STRIP_RE, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s:;,.\-–—]+|[\s:;,\-–—]+$/g, '')
+    .trim();
+  if (question.split(/\s+/).filter((w) => w.length > 1).length < 2) return null;
+  return { question, voice: hint.voice || null };
+}

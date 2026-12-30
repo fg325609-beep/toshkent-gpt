@@ -1,6 +1,6 @@
 'use client';
  
-import { useEffect, useState, useCallback, Fragment } from 'react';
+import { useEffect, useState, useCallback, useRef, Fragment } from 'react';
 import { signIn, useSession } from 'next-auth/react';
 import {
   Check,
@@ -44,6 +44,10 @@ import {
   X,
   Image as ImageIcon,
   Star,
+  Play,
+  Plus,
+  Search,
+  EyeOff,
 } from 'lucide-react';
 import Link from 'next/link';
 import { starsFor } from '@/lib/stars-price';
@@ -217,6 +221,7 @@ const HEALTH_CARDS = [
   { id: 'blob', label: 'Blob (fayllar)', icon: <HardDrive size={15} />, required: false },
   { id: 'worker', label: 'Lokal worker', icon: <Cpu size={15} />, required: false },
   { id: 'telegram', label: 'Telegram bot', icon: <Bot size={15} />, required: false },
+  { id: 'elevenlabs', label: 'ElevenLabs ovoz', icon: <AudioLines size={15} />, required: false },
   { id: 'auth', label: 'Google kirish', icon: <KeyRound size={15} />, required: true },
   { id: 'push', label: 'Push', icon: <BellRing size={15} />, required: false },
   { id: 'cron', label: 'Cron', icon: <Clock size={15} />, required: false },
@@ -434,7 +439,7 @@ const KIND_LABELS = {
   payment: 'Toʻlov',
 };
 
-const CHANNEL_LABELS = { web: 'Sayt', telegram: 'Telegram', voice: 'Ovoz', klip: 'Klip' };
+const CHANNEL_LABELS = { web: 'Sayt', telegram: 'Telegram', voice: 'Ovoz', klip: 'Klip', desktop: 'Kompyuter (lokal AI)' };
 
 function UsageChart({ days }) {
   if (!days || days.length === 0) return null;
@@ -805,8 +810,8 @@ const FEATURE_OPTIONS = [
   { id: 'cloudSync', label: 'Bulutda saqlash', hint: 'Suhbatlar tarixi telefon va kompyuterda bir xil (Redis)' },
   { id: 'shareLinks', label: 'Suhbatni ulashish', hint: 'Foydalanuvchi suhbatni ommaviy havola bilan ulasha oladi' },
   { id: 'voiceClone', label: 'Ovoz klonlash (pullik)', hint: 'Foydalanuvchi oʻz ovozini klonlaydi — paket karta + chek orqali sotiladi' },
-  { id: 'code', label: 'Code rejimi', hint: 'AI kod yozadi, foydalanuvchining oʻz kompyuteri 3D video/ilovani ishga tushiradi (Pro, Max, Ultra)' },
-  { id: 'computer', label: 'Kompyuter yordamchisi', hint: 'Kompyuter ilovasida AI dastur oʻrnatadi, sozlama va fayllar bilan ishlaydi, agent yaratadi (Pro, Max, Ultra; har amal ruxsat bilan)' },
+  { id: 'code', label: 'Kod boʻlimi', hint: 'Yozilgan ishni AI foydalanuvchining oʻz kompyuterida bajaradi (Pro, Max, Ultra)' },
+  { id: 'computer', label: 'Kod boʻlimidagi suhbat', hint: 'Oʻchirilsa, Kod boʻlimi «vaqtincha yopiq» deb koʻrinadi' },
 ];
 
 /** Admin: ovoz klonlash holati (necha ovoz band, to'xtaganmi) — "Ovoz" bloki ichida. */
@@ -857,6 +862,557 @@ function VoiceAdminStatus() {
         <p className="mt-1 text-[var(--tg-text-4)]">Ishlayapti. Talab: Google AI Studio loyihasida billing (Paid Tier 1) yoqilgan boʻlishi kerak.</p>
       )}
     </div>
+  );
+}
+
+// ============================================================
+// v3.1.0: Ovoz (ElevenLabs) — holat, statistika, xarajat, ovozlar, limitlar.
+// Gemini javob yozadi, ElevenLabs faqat ovoz yaratadi. Kalit faqat
+// Vercel env'da (ELEVENLABS_API_KEY) — bu yerda ko'rinmaydi.
+// ============================================================
+const EL_PLAN_LABELS = [
+  ['lite', 'Lite'],
+  ['pro', 'Pro'],
+  ['max', 'Max'],
+  ['promax', 'Ultra'],
+];
+
+function fmtUsd(n) {
+  const v = Number(n) || 0;
+  return `$${v < 10 ? v.toFixed(2) : Math.round(v).toLocaleString('en-US')}`;
+}
+
+function playBase64(b64) {
+  try {
+    const a = new Audio(`data:audio/mpeg;base64,${b64}`);
+    a.play().catch(() => {});
+  } catch {}
+}
+
+function ElevenLabsSection() {
+  const [data, setData] = useState(null);
+  const [form, setForm] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [busy, setBusy] = useState('');
+  const [lib, setLib] = useState({ gender: '', search: '', items: null, source: '' });
+  const [newVoice, setNewVoice] = useState({ id: '', name: '', gender: 'female', hint: '' });
+  const [limitEdit, setLimitEdit] = useState({});
+
+  const dirtyRef = useRef(false);
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const r = await fetch('/api/admin/elevenlabs', { cache: 'no-store' });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d?.error || 'Xatolik');
+      setData(d);
+      setForm((prev) => (prev && dirtyRef.current ? prev : d.settings));
+    } catch (err) {
+      showToast(err.message || 'Maʼlumotni olib boʻlmadi', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    dirtyRef.current = dirty;
+  }, [dirty]);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  function patch(key, value) {
+    setDirty(true);
+    setForm((f) => ({ ...f, [key]: value }));
+  }
+
+  async function save() {
+    setSaving(true);
+    try {
+      const r = await fetch('/api/admin/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ elevenlabs: form }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d?.error || 'Saqlab boʻlmadi');
+      setForm(d.settings.elevenlabs);
+      setDirty(false);
+      dirtyRef.current = false;
+      showToast('Ovoz sozlamalari saqlandi — 20 soniyada kuchga kiradi.', 'success');
+      load();
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function action(name, body = {}) {
+    setBusy(name + (body.voiceId || body.email || ''));
+    try {
+      const r = await fetch('/api/admin/elevenlabs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: name, ...body }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d?.error || 'Xatolik');
+      return d;
+    } catch (err) {
+      showToast(err.message, 'error');
+      return null;
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function testVoice(voiceId) {
+    const d = await action('test', { voiceId });
+    if (d?.audio) {
+      playBase64(d.audio);
+      showToast(d.cached ? 'Namuna keshdan ijro etilmoqda.' : `Namuna tayyor — ${d.chars} belgi.`, 'success');
+    }
+  }
+
+  async function searchLibrary(source) {
+    const d = await action(source === 'account' ? 'account-voices' : 'library', { gender: lib.gender, search: lib.search });
+    if (d) setLib((l) => ({ ...l, items: d.voices || [], source }));
+  }
+
+  function addVoice(v) {
+    const id = String(v.id || '').trim();
+    if (!/^[A-Za-z0-9]{10,40}$/.test(id)) return showToast('Ovoz ID notoʻgʻri (lotin harf va raqamlar).', 'error');
+    if (!v.name?.trim()) return showToast('Ovoz nomini yozing.', 'error');
+    if (v.gender !== 'female' && v.gender !== 'male') return showToast('Ovoz jinsini tanlang.', 'error');
+    const list = (form?.voices || []).filter((x) => x.id !== id);
+    patch('voices', [{ id, name: v.name.trim().slice(0, 40), gender: v.gender, hint: String(v.hint || '').slice(0, 80) }, ...list].slice(0, 30));
+    patch('hidden', (form?.hidden || []).filter((x) => x !== id));
+    showToast(`«${v.name}» qoʻshildi — «Saqlash»ni bosing.`, 'success');
+  }
+
+  function removeVoice(id) {
+    patch('voices', (form?.voices || []).filter((x) => x.id !== id));
+  }
+
+  function toggleHidden(id) {
+    const hidden = new Set(form?.hidden || []);
+    if (hidden.has(id)) hidden.delete(id);
+    else hidden.add(id);
+    patch('hidden', [...hidden]);
+  }
+
+  async function saveUserLimit(email) {
+    const raw = limitEdit[email];
+    const d = await action('user-limit', { email, limit: raw === '' || raw === undefined ? null : Number(raw) });
+    if (d) {
+      showToast(d.limit === null ? 'Limit tarif boʻyicha.' : `Limit: kuniga ${d.limit} ta.`, 'success');
+      setLimitEdit((m) => {
+        const n = { ...m };
+        delete n[email];
+        return n;
+      });
+      load();
+    }
+  }
+
+  const st = data?.stats;
+  const acc = data?.account;
+  const block = st?.block;
+  const allVoices = [
+    ...(form?.voices || []).map((v) => ({ ...v, custom: true })),
+    ...(data?.builtin || []).filter((b) => !(form?.voices || []).some((v) => v.id === b.id)),
+  ];
+  const hiddenSet = new Set(form?.hidden || []);
+  const choosable = (g) => allVoices.filter((v) => v.gender === g && !hiddenSet.has(v.id));
+  const maxDay = Math.max(1, ...(st?.days || []).map((d) => d.gen));
+
+  return (
+    <section id="ovoz" className="scroll-mt-20 rounded-xl border border-[var(--tg-border)] bg-[var(--tg-surface-2)] p-4" data-testid="admin-elevenlabs">
+      <SectionHeader
+        icon={<AudioLines size={15} />}
+        title="Ovoz (ElevenLabs)"
+        subtitle="Gemini javob yozadi — ElevenLabs uni oʻzbekcha ovozga aylantiradi. Kalit faqat Vercel env’da (ELEVENLABS_API_KEY)."
+        right={
+          <button type="button" onClick={load} disabled={loading} className={GHOST_BTN}>
+            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} /> Yangilash
+          </button>
+        }
+      />
+
+      {!data ? (
+        <p className="flex items-center gap-2 text-xs text-[var(--tg-text-3)]">
+          <Loader2 size={13} className="animate-spin" /> Yuklanmoqda…
+        </p>
+      ) : (
+        <div className="space-y-4">
+          {/* Holat */}
+          {!data.configured ? (
+            <div className="rounded-lg border border-[#E4A93B]/40 bg-[#E4A93B]/10 p-3 text-[12px] leading-relaxed text-[var(--tg-text-2)]" data-testid="el-not-configured">
+              <p className="mb-1 flex items-center gap-1.5 font-semibold text-[#E4A93B]">
+                <TriangleAlert size={13} /> ELEVENLABS_API_KEY sozlanmagan
+              </p>
+              Hozir avvalgidek Gemini ovozi ishlayapti. Ulash uchun: Vercel → Settings → Environment Variables → <b>ELEVENLABS_API_KEY</b> qoʻshing va Redeploy qiling.
+            </div>
+          ) : (
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className="rounded-lg border border-[var(--tg-border)] bg-[var(--tg-surface)] p-3 text-[12px]">
+                <p className="mb-1 flex items-center gap-1.5 font-semibold">
+                  <StatusDot state={block ? 'warn' : data.enabled ? 'ok' : 'warn'} />
+                  {block ? 'Vaqtincha toʻxtatilgan' : data.enabled ? 'Ishlayapti' : 'Oʻchirilgan (Gemini ovozi)'}
+                </p>
+                <p className="text-[var(--tg-text-3)]">
+                  Model: <b className="text-[var(--tg-text-1)]">{data.model}</b> · 1000 belgi ≈ <b className="text-[var(--tg-text-1)]">{fmtUsd(data.price)}</b>
+                </p>
+                <p className="text-[var(--tg-text-3)]">
+                  Standart: <b className="text-[var(--tg-text-1)]">{allVoices.find((v) => v.id === data.current?.female)?.name || '—'}</b> (ayol),{' '}
+                  <b className="text-[var(--tg-text-1)]">{allVoices.find((v) => v.id === data.current?.male)?.name || '—'}</b> (erkak)
+                </p>
+              </div>
+              <div className="rounded-lg border border-[var(--tg-border)] bg-[var(--tg-surface)] p-3 text-[12px]" data-testid="el-account">
+                {acc?.ok && !acc.restricted ? (
+                  <>
+                    <p className="mb-1 font-semibold">ElevenLabs hisobi: {acc.tier || '—'}</p>
+                    <div className="mb-1 h-1.5 overflow-hidden rounded-full bg-[var(--tg-hover-strong)]">
+                      <div className="h-full rounded-full" style={{ width: `${Math.min(100, acc.limit ? (acc.used / acc.limit) * 100 : 0)}%`, background: 'linear-gradient(90deg, #E4A93B, #2F9E96)' }} />
+                    </div>
+                    <p className="text-[var(--tg-text-3)]">
+                      {fmtNum(acc.used)} / {fmtNum(acc.limit)} belgi ishlatildi
+                      {acc.resetAt ? ` · yangilanadi: ${fmtDateTime(acc.resetAt)}` : ''}
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-[var(--tg-text-3)]">{acc?.error || 'Hisob maʼlumoti yoʻq'}</p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {block && (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#F87171]/40 bg-[#F87171]/10 p-3 text-[12px]" data-testid="el-block">
+              <TriangleAlert size={13} className="text-[#F87171]" />
+              <span className="min-w-0 flex-1">
+                <b>Toʻxtatilgan:</b> {block.reason} {block.until ? `· ${fmtDateTime(block.until)} gacha` : ''}
+              </span>
+              <button
+                type="button"
+                onClick={async () => {
+                  if (await action('unblock')) {
+                    showToast('ElevenLabs qayta yoqildi.', 'success');
+                    load();
+                  }
+                }}
+                disabled={busy === 'unblock'}
+                className={GHOST_BTN}
+              >
+                {busy === 'unblock' ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />} Qayta yoqish
+              </button>
+            </div>
+          )}
+
+          {/* Statistika */}
+          {st && (
+            <div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" data-testid="el-kpis">
+                {[
+                  { label: 'bugun audio', value: fmtNum(st.today?.gen), sub: `jami ${fmtNum(st.total?.gen)}` },
+                  { label: 'bugun belgi', value: fmtNum(st.today?.chars), sub: `jami ${fmtNum(st.total?.chars)}` },
+                  { label: 'taxminiy xarajat (bugun)', value: fmtUsd(st.today?.cost), sub: `30 kun ${fmtUsd(st.month?.cost)} · jami ${fmtUsd(st.total?.cost)}` },
+                  { label: 'API xatolar (bugun)', value: fmtNum(st.today?.err), sub: `jami ${fmtNum(st.total?.err)}` },
+                  { label: 'keshdan (pul ketmadi)', value: fmtNum(st.today?.hit), sub: `jami ${fmtNum(st.total?.hit)}` },
+                  { label: 'Gemini zaxira', value: fmtNum(st.today?.fb), sub: `jami ${fmtNum(st.total?.fb)}` },
+                ].map((k) => (
+                  <div key={k.label} className="rounded-lg border border-[var(--tg-border)] bg-[var(--tg-surface)] p-2.5">
+                    <p className="text-lg font-bold leading-none tabular-nums">{k.value}</p>
+                    <p className="mt-1 text-[10.5px] text-[var(--tg-text-3)]">{k.label}</p>
+                    <p className="text-[10px] text-[var(--tg-text-4)]">{k.sub}</p>
+                  </div>
+                ))}
+              </div>
+              {st.days?.length > 0 && (
+                <div className="mt-2 flex h-16 items-end gap-1 rounded-lg border border-[var(--tg-border)] bg-[var(--tg-surface)] px-2 pb-1.5 pt-2" aria-label="14 kunlik audio soni">
+                  {st.days.map((d) => (
+                    <div key={d.date} className="flex flex-1 flex-col items-center gap-0.5" title={`${d.date}: ${d.gen} ta audio, ${d.chars} belgi`}>
+                      <div className="w-full rounded-sm" style={{ height: `${Math.max(2, Math.round((d.gen / maxDay) * 44))}px`, background: d.gen ? 'linear-gradient(180deg, #E4A93B, #2F9E96)' : 'var(--tg-hover-strong)' }} />
+                      <span className="text-[8.5px] tabular-nums text-[var(--tg-text-4)]">{d.date.slice(8)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Sozlamalar */}
+          {form && (
+            <div className="space-y-3 rounded-lg border border-[var(--tg-border)] bg-[var(--tg-surface)] p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-bold">Sozlamalar</h3>
+                <div className="flex items-center gap-2">
+                  {dirty && <span className="text-[10px] text-[#E4A93B]">Saqlanmagan oʻzgarishlar</span>}
+                  <button type="button" onClick={save} disabled={saving || !dirty} className={PRIMARY_BTN} style={PRIMARY_BTN_STYLE} data-testid="el-save">
+                    {saving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} Saqlash
+                  </button>
+                </div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Toggle checked={form.enabled !== false} onChange={(v) => patch('enabled', v)} label="ElevenLabs ishlatilsin" hint="Oʻchirilsa — hamma joyda Gemini ovozi" />
+                <Toggle checked={form.fallback !== false} onChange={(v) => patch('fallback', v)} label="Ishlamasa — Gemini ovozi" hint="Xato yoki limit tugasa, foydalanuvchi baribir ovoz oladi" />
+                <Toggle checked={form.live !== false} onChange={(v) => patch('live', v)} label="Jonli suhbatda ham" hint="Ovozli rejim javoblari ElevenLabs’da (koʻproq xarajat)" />
+                <Toggle checked={form.tags !== false} onChange={(v) => patch('tags', v)} label="Hissiyot teglari" hint="[excited], [laughs]… — jonliroq, biroz koʻproq belgi" />
+              </div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div>
+                  <label className={LABEL_CLS}>Model</label>
+                  <select value={form.model || ''} onChange={(e) => patch('model', e.target.value)} className={INPUT_CLS} data-testid="el-model">
+                    <option value="">Standart ({data.models?.[0]?.id})</option>
+                    {(data.models || []).map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.label} · {fmtUsd(m.price)}/1K
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className={LABEL_CLS}>Ayol ovozi (standart)</label>
+                  <div className="flex gap-1.5">
+                    <select value={form.female || ''} onChange={(e) => patch('female', e.target.value)} className={INPUT_CLS}>
+                      <option value="">Standart</option>
+                      {choosable('female').map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.name}
+                        </option>
+                      ))}
+                    </select>
+                    <button type="button" title="Sinash" onClick={() => testVoice(form.female || data.current?.female)} disabled={!data.configured || Boolean(busy)} className={GHOST_BTN}>
+                      <Play size={12} />
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label className={LABEL_CLS}>Erkak ovozi (standart)</label>
+                  <div className="flex gap-1.5">
+                    <select value={form.male || ''} onChange={(e) => patch('male', e.target.value)} className={INPUT_CLS}>
+                      <option value="">Standart</option>
+                      {choosable('male').map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.name}
+                        </option>
+                      ))}
+                    </select>
+                    <button type="button" title="Sinash" onClick={() => testVoice(form.male || data.current?.male)} disabled={!data.configured || Boolean(busy)} className={GHOST_BTN}>
+                      <Play size={12} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div>
+                  <label className={LABEL_CLS}>Bitta audio — eng koʻp belgi</label>
+                  <input type="number" min={100} max={5000} value={form.maxChars ?? 3000} onChange={(e) => patch('maxChars', Number(e.target.value))} className={INPUT_CLS} />
+                </div>
+                <div>
+                  <label className={LABEL_CLS}>Sayt boʻyicha kunlik byudjet (belgi, 0 = cheksiz)</label>
+                  <input type="number" min={0} value={form.dailyBudget ?? 50000} onChange={(e) => patch('dailyBudget', Number(e.target.value))} className={INPUT_CLS} data-testid="el-budget" />
+                </div>
+                <div>
+                  <label className={LABEL_CLS}>1000 belgi narxi, $ (0 = model narxi)</label>
+                  <input type="number" min={0} step={0.01} value={form.pricePer1k ?? 0} onChange={(e) => patch('pricePer1k', Number(e.target.value))} className={INPUT_CLS} />
+                </div>
+              </div>
+              <div>
+                <label className={LABEL_CLS}>Foydalanuvchiga kuniga nechta ElevenLabs audio (tarif boʻyicha; 0 = faqat Gemini ovozi)</label>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {EL_PLAN_LABELS.map(([id, label]) => (
+                    <label key={id} className="flex items-center gap-2 rounded-lg border border-[var(--tg-border)] px-2 py-1.5 text-[11px]">
+                      <span className="w-10 text-[var(--tg-text-3)]">{label}</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={1000}
+                        value={form.daily?.[id] ?? 0}
+                        onChange={(e) => patch('daily', { ...(form.daily || {}), [id]: Number(e.target.value) })}
+                        className="w-full bg-transparent text-sm tabular-nums outline-none"
+                        data-testid={`el-daily-${id}`}
+                      />
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Ovozlar */}
+          {form && (
+            <div className="space-y-2 rounded-lg border border-[var(--tg-border)] bg-[var(--tg-surface)] p-3">
+              <h3 className="text-xs font-bold">Ovozlar</h3>
+              <p className="text-[11px] text-[var(--tg-text-3)]">
+                Oʻzbek tilini yaxshi talaffuz qilmaydigan ovozni yashiring — foydalanuvchilar uni tanlay olmaydi. Yangi ovoz: ElevenLabs kutubxonasidan qidiring yoki ID bilan qoʻshing.
+              </p>
+              <ul className="divide-y divide-[var(--tg-border)]">
+                {allVoices.map((v) => {
+                  const hidden = hiddenSet.has(v.id);
+                  return (
+                    <li key={v.id} className={`flex flex-wrap items-center gap-2 py-1.5 text-[12px] ${hidden ? 'opacity-50' : ''}`}>
+                      <span className="font-semibold">{v.name}</span>
+                      <Pill>{v.gender === 'female' ? 'ayol' : 'erkak'}</Pill>
+                      {v.custom && <Pill tone="ok">qoʻshilgan</Pill>}
+                      <span className="min-w-0 flex-1 truncate text-[11px] text-[var(--tg-text-4)]" title={v.id}>
+                        {v.hint || v.id}
+                      </span>
+                      <button type="button" onClick={() => testVoice(v.id)} disabled={!data.configured || Boolean(busy)} className={GHOST_BTN} title="Sinash">
+                        {busy === `test${v.id}` ? <Loader2 size={12} className="animate-spin" /> : <Play size={12} />}
+                      </button>
+                      {v.custom ? (
+                        <button type="button" onClick={() => removeVoice(v.id)} className={GHOST_BTN} title="Oʻchirish">
+                          <Trash2 size={12} />
+                        </button>
+                      ) : (
+                        <button type="button" onClick={() => toggleHidden(v.id)} className={GHOST_BTN} title={hidden ? 'Koʻrsatish' : 'Yashirish'}>
+                          {hidden ? <Eye size={12} /> : <EyeOff size={12} />}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+
+              <div className="grid gap-1.5 sm:grid-cols-[1.3fr_1fr_0.8fr_auto]">
+                <input placeholder="Ovoz ID (masalan dQR1p9Ft6NUixxE7xn1l)" value={newVoice.id} onChange={(e) => setNewVoice((v) => ({ ...v, id: e.target.value.trim() }))} className={INPUT_CLS} />
+                <input placeholder="Nomi" value={newVoice.name} onChange={(e) => setNewVoice((v) => ({ ...v, name: e.target.value }))} className={INPUT_CLS} />
+                <select value={newVoice.gender} onChange={(e) => setNewVoice((v) => ({ ...v, gender: e.target.value }))} className={INPUT_CLS}>
+                  <option value="female">Ayol</option>
+                  <option value="male">Erkak</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() => {
+                    addVoice(newVoice);
+                    setNewVoice({ id: '', name: '', gender: 'female', hint: '' });
+                  }}
+                  className={GHOST_BTN}
+                >
+                  <Plus size={12} /> Qoʻshish
+                </button>
+              </div>
+
+              {data.configured && (
+                <div className="rounded-lg border border-dashed border-[var(--tg-border)] p-2.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <select value={lib.gender} onChange={(e) => setLib((l) => ({ ...l, gender: e.target.value }))} className={INPUT_CLS.replace('w-full', 'w-auto')}>
+                      <option value="">Hammasi</option>
+                      <option value="female">Ayol</option>
+                      <option value="male">Erkak</option>
+                    </select>
+                    <input placeholder="Qidirish (ixtiyoriy)" value={lib.search} onChange={(e) => setLib((l) => ({ ...l, search: e.target.value }))} className={`${INPUT_CLS.replace('w-full', 'w-44')} flex-1`} />
+                    <button type="button" onClick={() => searchLibrary('library')} disabled={Boolean(busy)} className={GHOST_BTN}>
+                      {busy === 'library' ? <Loader2 size={12} className="animate-spin" /> : <Search size={12} />} Oʻzbekcha ovozlar
+                    </button>
+                    <button type="button" onClick={() => searchLibrary('account')} disabled={Boolean(busy)} className={GHOST_BTN}>
+                      {busy === 'account-voices' ? <Loader2 size={12} className="animate-spin" /> : <Users size={12} />} Hisobimdagi ovozlar
+                    </button>
+                  </div>
+                  {lib.items && (
+                    <ul className="mt-2 max-h-80 space-y-1.5 overflow-y-auto pr-1">
+                      {lib.items.length === 0 && <li className="text-[11px] text-[var(--tg-text-3)]">Hech narsa topilmadi.</li>}
+                      {lib.items.map((v) => (
+                        <li key={v.id} className="rounded-lg border border-[var(--tg-border)] p-2 text-[11.5px]">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <b>{v.name}</b>
+                            {v.gender && <Pill>{v.gender === 'female' ? 'ayol' : 'erkak'}</Pill>}
+                            {v.language && <Pill>{v.language}</Pill>}
+                            <button
+                              type="button"
+                              onClick={() => addVoice({ id: v.id, name: v.name.split(' - ')[0].slice(0, 40), gender: v.gender || 'female', hint: (v.description || '').slice(0, 80) })}
+                              className={`${GHOST_BTN} ml-auto`}
+                            >
+                              <Plus size={12} /> Qoʻshish
+                            </button>
+                          </div>
+                          {v.description && <p className="mt-1 line-clamp-2 text-[11px] text-[var(--tg-text-3)]">{v.description}</p>}
+                          {v.preview && <audio controls preload="none" src={v.preview} className="mt-1.5 h-8 w-full" />}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Foydalanuvchilar */}
+          {st?.users?.length > 0 && (
+            <div className="rounded-lg border border-[var(--tg-border)] bg-[var(--tg-surface)] p-3">
+              <h3 className="mb-2 text-xs font-bold">Foydalanuvchilar boʻyicha</h3>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-[11.5px]" data-testid="el-users">
+                  <thead className="text-[10.5px] text-[var(--tg-text-3)]">
+                    <tr>
+                      <th className="py-1 pr-2 font-medium">Foydalanuvchi</th>
+                      <th className="py-1 pr-2 font-medium">Bugun</th>
+                      <th className="py-1 pr-2 font-medium">Jami</th>
+                      <th className="py-1 pr-2 font-medium">Belgi</th>
+                      <th className="py-1 pr-2 font-medium">≈ $</th>
+                      <th className="py-1 font-medium">Kunlik limit</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--tg-border)]">
+                    {st.users.map((u) => (
+                      <tr key={u.email}>
+                        <td className="max-w-[160px] truncate py-1.5 pr-2" title={u.email}>
+                          {u.email}
+                        </td>
+                        <td className="py-1.5 pr-2 tabular-nums">{u.today}</td>
+                        <td className="py-1.5 pr-2 tabular-nums">{fmtNum(u.gen)}</td>
+                        <td className="py-1.5 pr-2 tabular-nums">{fmtNum(u.chars)}</td>
+                        <td className="py-1.5 pr-2 tabular-nums">{fmtUsd(u.cost)}</td>
+                        <td className="py-1.5">
+                          <div className="flex items-center gap-1">
+                            <input
+                              type="number"
+                              min={0}
+                              placeholder={u.limit === null ? 'tarif' : ''}
+                              value={limitEdit[u.email] ?? (u.limit === null ? '' : u.limit)}
+                              onChange={(e) => setLimitEdit((m) => ({ ...m, [u.email]: e.target.value }))}
+                              className="w-16 rounded-md border border-[var(--tg-border)] bg-[var(--tg-hover)] px-1.5 py-1 text-[11px] tabular-nums outline-none"
+                            />
+                            {limitEdit[u.email] !== undefined && (
+                              <button type="button" onClick={() => saveUserLimit(u.email)} className={GHOST_BTN} title="Saqlash (boʻsh = tarif boʻyicha)">
+                                <Save size={11} />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* Xatolar */}
+          {st?.errors?.length > 0 && (
+            <div className="rounded-lg border border-[var(--tg-border)] bg-[var(--tg-surface)] p-3" data-testid="el-errors">
+              <div className="mb-2 flex items-center justify-between">
+                <h3 className="text-xs font-bold">ElevenLabs xatolari (oxirgi {st.errors.length})</h3>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (await action('clear-errors')) load();
+                  }}
+                  className={GHOST_BTN}
+                >
+                  <Trash2 size={12} /> Tozalash
+                </button>
+              </div>
+              <ul className="max-h-60 space-y-1 overflow-y-auto text-[11px]">
+                {st.errors.map((e, i) => (
+                  <li key={`${e.t}-${i}`} className="rounded-md bg-[var(--tg-hover)] px-2 py-1.5">
+                    <span className="text-[var(--tg-text-4)]">{fmtDateTime(e.t)}</span> · <b>{e.kind}</b>
+                    {e.status ? ` ${e.status}` : ''} {e.code ? `(${e.code})` : ''} — {e.message}
+                    {e.voice ? <span className="text-[var(--tg-text-4)]"> · ovoz {e.voice}</span> : null}
+                    {e.email ? <span className="text-[var(--tg-text-4)]"> · {e.email}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -915,10 +1471,14 @@ function SettingsSection() {
   async function save() {
     setSaving(true);
     try {
+      // v3.1.0: "Ovoz (ElevenLabs)" bo'limi o'zi alohida saqlanadi — bu yerdan
+      // eski nusxasi yuborilib, u yerdagi o'zgarish ustidan yozilib ketmasin.
+      const payload = { ...settings };
+      delete payload.elevenlabs;
       const res = await fetch('/api/admin/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(settings),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || 'Xatolik');
@@ -1584,6 +2144,7 @@ function Dashboard() {
     { id: 'statistika', label: 'Statistika' },
     { id: 'foydalanish', label: 'AI foydalanish' },
     { id: 'xatolar', label: 'Xatolar' },
+    { id: 'ovoz', label: 'Ovoz' },
     { id: 'bildirishnoma', label: 'Bildirishnoma' },
     { id: 'sarlavha', label: 'Sarlavha' },
     { id: 'sozlamalar', label: 'Sozlamalar' },
@@ -1650,6 +2211,9 @@ function Dashboard() {
 
         {/* --- Oxirgi xatolar --- */}
         <ErrorsSection />
+
+        {/* --- v3.1.0: Ovoz (ElevenLabs) --- */}
+        <ElevenLabsSection />
 
         <div id="bildirishnoma" className="scroll-mt-20 rounded-xl border border-[var(--tg-border)] bg-[var(--tg-surface)] p-4">
           <h3 className="mb-3 flex items-center gap-2 text-sm font-bold">

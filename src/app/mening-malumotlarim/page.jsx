@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Trash2, Loader2, ShieldCheck, BrainCircuit, Cloud, User, Languages, Sparkles } from 'lucide-react';
 import { showToast } from '@/lib/toast';
 import { PageShell, PageHero, Section, Callout, EmptyState, InlineLoader, Button, IconChip } from '@/components/ui/kit';
+import ComputerMemorySection from '@/components/settings/ComputerMemorySection';
 
 // ============================================================
 // "Men haqimda nima bilasan?" — shaffoflik sahifasi. ToshkentGPT suhbat
@@ -158,6 +159,9 @@ export default function MeningMalumotlarimPage() {
           Barcha maʼlumotlarni oʻchirish
         </Button>
       )}
+
+      {/* v3.1.0: kompyuter ilovasidagi xotira */}
+      <ComputerMemorySection />
 
       <Section title="Suhbatlar tarixi (bulut)">
         <div className="px-4 py-4">

@@ -9,6 +9,13 @@
 //   Ruxsat bilan:        read_file, open_app, open_url, open_settings,
 //                        open_path, write_file
 //   Har safar ruxsat:    run_command, create_agent, remove_agent, run_agent
+//   v1.1.0:              analyze_data (fayl kompyuterda tahlil qilinadi, AI'ga
+//                        faqat qisqa xulosa boradi), remember / recall
+//                        (kompyuterdagi shifrlangan xotira)
+//
+// v1.1.0: birinchi ishga tushirishda foydalanuvchi qaysi papkalarga ruxsat
+// berganini tanlaydi (settings.allowedRoots) — AI fayl asboblari faqat
+// o'sha papkalar va ~/ToshkentGPT ichida ishlaydi.
 //
 // "Shu vazifada qayta so'ramaslik" belgisi faqat kam xavfli turlar
 // uchun (ochish, o'qish, ToshkentGPT papkasiga yozish) chiqadi va faqat
@@ -24,9 +31,10 @@ const { runShell, summarizeResult, clip } = require('./shell');
 const { listApps, findApp, launchApp } = require('./apps');
 const { systemInfo } = require('./sysinfo');
 const { createAgents } = require('./agents');
+const { analyzeFile, ANALYZE_EXT } = require('./analyze');
 
 const REMEMBER = 'Shu vazifada bu turdagi amallar uchun qayta soʻramaslik';
-const READ_ONLY = new Set(['system_info', 'list_apps', 'list_dir', 'find_files', 'list_agents', 'notify']);
+const READ_ONLY = new Set(['system_info', 'list_apps', 'list_dir', 'find_files', 'list_agents', 'notify', 'recall']);
 
 const SETTINGS_PAGES = {
   win32: {
@@ -130,13 +138,22 @@ function globToRegex(p) {
   return new RegExp(`^${esc}$`, 'i');
 }
 
-function createToolRunner({ app, shell, screen, Notification, approver, getSettings, workspace, platform = process.platform, testMode = false, protectedDirs = [], onActivity }) {
+function createToolRunner({ app, shell, screen, Notification, approver, getSettings, workspace, platform = process.platform, testMode = false, protectedDirs = [], onActivity, memory = null }) {
   const agents = createAgents({ workspace, platform, testMode });
   const grants = new Map(); // taskId -> Set(category)
   const running = new Map(); // taskId -> Set(AbortController)
   const auditFile = path.join(workspace, 'logs', 'amallar.log');
   const backupDir = path.join(workspace, '.zaxira');
-  const ctx = { workspace, protectedDirs, platform };
+  const ctx = {
+    workspace,
+    protectedDirs,
+    platform,
+    // v1.1.0: foydalanuvchi ruxsat bergan papkalar (bo'lmasa — avvalgidek uy papkasi).
+    get allowedRoots() {
+      const r = getSettings().allowedRoots;
+      return Array.isArray(r) ? r : null;
+    },
+  };
 
   function ensureWorkspace() {
     for (const d of ['', 'projects', 'agents', 'logs']) fs.mkdirSync(path.join(workspace, d), { recursive: true });
@@ -488,6 +505,39 @@ function createToolRunner({ app, shell, screen, Notification, approver, getSetti
       if (Notification?.isSupported?.()) new Notification({ title: str(title, 120) || 'ToshkentGPT', body: str(body, 300) }).show();
       return { shown: true };
     },
+
+    // v1.1.0: jadval/matn faylini KOMPYUTERDA tahlil qilish — AI'ga faqat xulosa boradi.
+    async analyze_data({ path: p }, { taskId, signal }) {
+      const c = classifyPath(p, 'read', ctx);
+      if (!c.ok) throw new Error(c.reason);
+      if (!ANALYZE_EXT.test(c.resolved)) throw new Error('Tahlil uchun: .csv, .tsv, .xlsx, .json, .txt, .md, .log');
+      const st = fs.statSync(c.resolved);
+      const auto = c.inWorkspace || getSettings().autoApproveRead;
+      if (!auto) {
+        const ok = await permit(taskId, {
+          category: 'read',
+          signal,
+          title: 'ToshkentGPT faylni tahlil qilmoqchi',
+          message: 'Bu faylni kompyuteringizda tahlil qilishga ruxsat berasizmi?',
+          detail: `${c.resolved}\n(${fmtSize(st.size)})\n\nFayl kompyuterdan chiqmaydi — AI'ga faqat qisqa xulosa (ustunlar, sonlar statistikasi, bir necha namunaviy qator) yuboriladi.`,
+        });
+        if (!ok) return denied();
+      }
+      return { path: c.resolved, ...analyzeFile(c.resolved) };
+    },
+
+    // v1.1.0: kompyuterdagi shifrlangan xotiraga yozish / undan izlash.
+    async remember({ text, kind }) {
+      if (!memory) throw new Error('Xotira mavjud emas');
+      const it = memory.add({ text: str(text, 1000), kind: ['fakt', 'eslatma', 'tahlil'].includes(kind) ? kind : 'eslatma' });
+      return { saved: true, id: it.id };
+    },
+
+    async recall({ query, limit }) {
+      if (!memory) return { items: [] };
+      const items = memory.relevant(str(query, 300), { limit: Math.min(20, Math.max(1, Number(limit) || 8)), maxChars: 4000 });
+      return { items: items.map((it) => ({ text: it.text, kind: it.kind, date: new Date(it.updatedAt).toISOString().slice(0, 10) })) };
+    },
   };
 
   /** Bitta asbobni ishga tushiradi. Natija: { ok, result } yoki { ok:false, error, denied?, blocked? } */
@@ -529,7 +579,12 @@ function createToolRunner({ app, shell, screen, Notification, approver, getSetti
     return true;
   }
 
-  return { run, cancel, agents, ensureWorkspace, toolNames: Object.keys(tools), auditFile };
+  /** v1.2.0: sahifa almashganda — barcha kutib turgan amallar (ruxsat oynalari ham yopiladi). */
+  function cancelAll() {
+    for (const id of [...running.keys()]) cancel(id);
+  }
+
+  return { run, cancel, cancelAll, agents, ensureWorkspace, toolNames: Object.keys(tools), auditFile };
 }
 
 module.exports = { createToolRunner, SETTINGS_PAGES };

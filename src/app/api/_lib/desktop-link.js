@@ -84,15 +84,18 @@ export function requestOrigin(req) {
   return `${proto}://${host}`;
 }
 
-/** NextAuth (Auth.js) sessiya cookie'sini yasaydi — xuddi odatdagi kirishdagidek. */
-export async function mintSessionCookie(req, { name, email, image }) {
+/**
+ * NextAuth (Auth.js) sessiya cookie'sini yasaydi — xuddi odatdagi kirishdagidek.
+ * v3.1.0: did — kompyuter (qurilma) ID; Sozlamalar → Kompyuterlar'dan uzilsa, sessiya yaroqsiz bo'ladi.
+ */
+export async function mintSessionCookie(req, { name, email, image, did }) {
   const secret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET;
   if (!secret) throw new Error('AUTH_SECRET yoʻq');
   const secure = requestOrigin(req).startsWith('https:');
   const cookieName = secure ? '__Secure-authjs.session-token' : 'authjs.session-token';
   const maxAge = 30 * 24 * 60 * 60;
   const value = await encode({
-    token: { name: name || email.split('@')[0], email, picture: image || undefined, sub: email },
+    token: { name: name || email.split('@')[0], email, picture: image || undefined, sub: email, ...(did ? { did } : {}) },
     secret,
     salt: cookieName,
     maxAge,
