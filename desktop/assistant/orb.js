@@ -123,53 +123,175 @@ const kick = () => {
 // ---------------- Ovoz ----------------
 let ac = null;
 let src = null;
-function audio() {
-  ac ||= new AudioContext();
-  if (ac.state === 'suspended') ac.resume();
+let restTimer = 0;
+let outId = ''; // tanlangan karnay ('' — standart)
+let acOut = ''; // hozir ochiq turgan chiqish qaysi karnayda
+let playNo = 0;
+const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
+/**
+ * Ovoz chiqishi. Jim turganda yopib qo'yiladi: keyingi gapda yangidan ochiladi va o'sha paytdagi
+ * karnayga (naushnik ulangan bo'lsa — naushnikka) ulanadi, eski qurilmada "qotib" qolmaydi.
+ */
+async function audio(fresh = false) {
+  clearTimeout(restTimer);
+  if (fresh || ac?.state === 'closed' || (ac && acOut !== outId)) closeAudio();
+  if (!ac) {
+    const a = (ac = new AudioContext());
+    const id = (acOut = outId);
+    // Tanlangan karnay uzilgan bo'lsa — standart karnay.
+    if (id) await Promise.race([a.setSinkId(id).catch(() => {}), pause(1500)]);
+  }
+  if (ac.state !== 'running') await Promise.race([ac.resume().catch(() => {}), pause(1200)]);
   return ac;
 }
-function stopVoice() {
-  try {
-    src?.stop();
-  } catch {}
-  src = null;
+function closeAudio() {
+  const a = ac;
+  ac = null;
+  a?.close().catch(() => {});
 }
-window.tgOrb.on('play', async ({ id, mp3 }) => {
-  stopVoice();
+function restAudio(ms = 12000) {
+  clearTimeout(restTimer);
+  restTimer = setTimeout(() => !src && closeAudio(), ms);
+}
+function stopVoice() {
+  playNo++;
+  window.speechSynthesis?.cancel();
+  const s = src;
+  src = null;
   try {
-    const a = audio();
-    const buf = await a.decodeAudioData(mp3.buffer.slice(mp3.byteOffset, mp3.byteOffset + mp3.byteLength));
-    const s = a.createBufferSource();
-    const an = a.createAnalyser();
-    an.fftSize = 512;
-    s.buffer = buf;
-    s.connect(an);
-    an.connect(a.destination);
-    const d = new Float32Array(an.fftSize);
-    const meter = setInterval(() => {
+    s?.stop();
+  } catch {}
+}
+/** Bir marta chaladi. Qaytaradi: 'ok' (oxirigacha chalindi) | 'stuck' (qurilma ovozni qabul qilmadi) | 'cut' (to'xtatildi). */
+async function playOnce(bytes, no, fresh, started) {
+  const a = await audio(fresh);
+  const buf = await a.decodeAudioData(bytes.slice(0));
+  if (no !== playNo) return 'cut';
+  let peak = 0;
+  for (const v of buf.getChannelData(0)) peak = Math.max(peak, Math.abs(v));
+  if (peak < 0.002) throw new Error('ovoz fayli boʻsh');
+  const s = a.createBufferSource();
+  const g = a.createGain();
+  const an = a.createAnalyser();
+  an.fftSize = 512;
+  s.buffer = buf;
+  // Past yozilgan ovoz ham baland va bir xil eshitilsin.
+  g.gain.value = Math.min(6, 0.92 / peak);
+  s.connect(g).connect(an).connect(a.destination);
+  const d = new Float32Array(an.fftSize);
+  const t0 = a.currentTime;
+  let meter = 0;
+  let told = false;
+  return new Promise((resolve) => {
+    const end = (how) => {
+      clearInterval(meter);
+      clearTimeout(late);
+      if (src === s) src = null;
+      resolve(how);
+    };
+    // Vaqt yurmasa — karnay ovozni olmayapti.
+    const late = setTimeout(() => {
+      if (a.currentTime - t0 < 0.2) {
+        s.onended = null;
+        end(no === playNo ? 'stuck' : 'cut');
+      }
+    }, 1500);
+    meter = setInterval(() => {
+      if (!told && a.currentTime - t0 > 0.12) {
+        told = true;
+        started();
+      }
       an.getFloatTimeDomainData(d);
       let e = 0;
       for (const v of d) e += v * v;
-      target = Math.max(target, Math.min(1, Math.sqrt(e / d.length) * 5.2));
+      target = Math.max(target, Math.min(1, Math.sqrt(e / d.length) * 4));
       kick();
     }, 40);
+    s.onended = () => end(no === playNo ? 'ok' : 'cut');
     src = s;
-    s.onended = () => {
-      clearInterval(meter);
-      if (src === s) src = null;
-      window.tgOrb.send('played', { id, ok: true });
+    // Yangi ochilgan qurilma (ayniqsa Bluetooth) birinchi tovushni yutib yubormasin.
+    s.start(a.currentTime + 0.09);
+  });
+}
+window.tgOrb.on('play', async ({ id, mp3, out }) => {
+  stopVoice();
+  outId = out || '';
+  const no = playNo;
+  const done = (ok, why = '', message = '') => window.tgOrb.send('played', { id, ok, why, message });
+  const bytes = mp3.buffer.slice(mp3.byteOffset, mp3.byteOffset + mp3.byteLength);
+  let message = '';
+  for (const fresh of [false, true]) {
+    try {
+      const how = await playOnce(bytes, no, fresh, () => window.tgOrb.send('playing', { id }));
+      if (how !== 'stuck') {
+        restAudio();
+        return done(how === 'ok');
+      }
+      message = 'karnay javob bermadi';
+    } catch (err) {
+      message = String(err?.message || err);
+    }
+    if (no !== playNo) return done(false);
+  }
+  closeAudio();
+  const outs = (await navigator.mediaDevices?.enumerateDevices().catch(() => null))?.filter((x) => x.kind === 'audiooutput');
+  done(false, outs && !outs.length ? 'nodevice' : 'output', message);
+});
+// Kompyuterning o'z ovozi: serverdan ovoz kelmaganda. O'zbekcha bo'lsa — o'shanda, bo'lmasa ruscha yoki turkcha ovoz.
+async function localVoice() {
+  const ss = window.speechSynthesis;
+  if (!ss) return null;
+  let list = ss.getVoices();
+  for (let i = 0; !list.length && i < 8; i++) {
+    await pause(100);
+    list = ss.getVoices();
+  }
+  for (const l of ['uz', 'ru', 'tr']) {
+    const mine = list.filter((v) => v.lang.toLowerCase().startsWith(l) && v.localService !== false);
+    const female = /irina|svetlana|elena|milena|katya|madina|emel|yelda|female|zhenskiy/i;
+    const hit = mine.find((v) => female.test(v.name) === (S?.cfg.voice !== 'male')) || mine[0];
+    if (hit) return { v: hit, l };
+  }
+  return null;
+}
+window.tgOrb.on('local', async ({ id, texts }) => {
+  stopVoice();
+  const no = playNo;
+  let over = false;
+  let meter = 0;
+  const done = (ok) => {
+    if (over) return;
+    over = true;
+    clearInterval(meter);
+    window.tgOrb.send('played', { id, ok, why: 'none' });
+  };
+  try {
+    const pickd = await localVoice();
+    if (!pickd || no !== playNo) return done(false);
+    const u = new SpeechSynthesisUtterance(texts[pickd.l]);
+    u.voice = pickd.v;
+    u.lang = pickd.v.lang;
+    u.rate = 1.02;
+    u.onstart = () => {
+      window.tgOrb.send('playing', { id });
+      meter = setInterval(() => ((target = 0.25 + Math.random() * 0.5), kick()), 110);
     };
-    s.start();
+    u.onend = () => done(no === playNo);
+    u.onerror = () => done(false);
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+    // Gapira boshlamasa — kutib o'tirmaymiz.
+    setTimeout(() => !meter && done(false), 3000);
   } catch {
-    window.tgOrb.send('played', { id, ok: false });
+    done(false);
   }
 });
 window.tgOrb.on('hush', stopVoice);
 
 const CHIME = { listen: [[660, 0], [880, 0.07]], ok: [[784, 0], [1047, 0.08]], note: [[587, 0], [784, 0.12]], timer: [[880, 0], [880, 0.22], [880, 0.44]], call: [[740, 0], [932, 0.16], [740, 0.32], [932, 0.48]], prayer: [[440, 0], [554, 0.3], [659, 0.6]] };
-window.tgOrb.on('chime', ({ kind }) => {
+window.tgOrb.on('chime', async ({ kind }) => {
   try {
-    const a = audio();
+    const a = await audio();
     for (const [f, t] of CHIME[kind] || CHIME.note) {
       const o = a.createOscillator();
       const v = a.createGain();
@@ -183,6 +305,7 @@ window.tgOrb.on('chime', ({ kind }) => {
       o.start(at);
       o.stop(at + 0.8);
     }
+    restAudio();
   } catch {}
 });
 window.tgOrb.on('level', ({ v }) => {
@@ -215,6 +338,26 @@ function rep(r) {
 }
 
 // ---------------- Panel: umumiy ----------------
+// Javob nega ovozsiz qoldi (assistant.js: voiceErr).
+const WHY = {
+  offline: 'Internet yoʻq, ovoz chiqmadi',
+  signin: 'Ovoz uchun hisobingizga kiring',
+  limit: 'Bugungi ovoz limiti tugadi',
+  busy: 'Ovoz xizmati hozir band',
+  server: 'Ovoz serverdan kelmadi',
+  output: 'Karnay ovozni qabul qilmadi',
+  nodevice: 'Karnay topilmadi',
+};
+const FIX = {
+  '': 'Eshitilmadimi? Kompyuter ovozini balandlating yoki pastdan boshqa karnayni tanlang.',
+  offline: 'Internetga ulanib, qayta sinang.',
+  signin: 'Ilovada hisobingizga kiring, keyin qayta sinang.',
+  limit: 'Bugungi ovozli javoblar tugadi, ertaga yana gapiradi. Hozircha javoblar yozuvda chiqadi.',
+  busy: 'Ovoz xizmatining chegarasi toʻlgan. Birozdan keyin qayta sinang, hozircha javoblar yozuvda chiqadi.',
+  server: 'Serverdan ovoz kelmadi. Bir daqiqadan keyin qayta sinang.',
+  output: 'Boshqa karnayni tanlang yoki naushnikni uzib-ulab koʻring.',
+  nodevice: 'Karnay yoki naushnik ulang, keyin qayta sinang.',
+};
 function headLine() {
   const off = !S.cfg.on;
   const bad = { denied: 'Mikrofonga ruxsat berilmagan', none: 'Mikrofon topilmadi', busy: 'Mikrofonni boshqa dastur band qilgan', ended: 'Mikrofon uzildi', model: 'Nutq modeli yuklanmadi' }[S.micError];
@@ -224,7 +367,7 @@ function headLine() {
   if (S.state === 'loading') return ['Tayyorlanyapti…'];
   if (S.quietUntil) return [`Jim rejim, ${when(S.quietUntil).split(' ').pop()} gacha`];
   if (S.state === 'listen') return ['Eshityapman…'];
-  if (S.state === 'speak') return ['Gapiryapman…'];
+  if (S.state === 'speak') return [{ wait: 'Javob tayyor, ovozi kelyapti…', on: 'Gapiryapman…' }[S.voice] || WHY[S.voiceErr] || 'Yozib javob berdim', Boolean(S.voice === 'off' && WHY[S.voiceErr])];
   if (S.task) return [S.task.step || S.task.text];
   return [`«${S.cfg.name}» deb chaqiring`];
 }
@@ -232,6 +375,7 @@ function headLine() {
 function renderPanel() {
   const panel = $('panel');
   const keep = document.activeElement?.id;
+  const caret = /^(?:INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '') ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
   const top = panel.querySelector('.body')?.scrollTop || 0;
   const [line, bad] = headLine();
   const kids = [
@@ -241,18 +385,48 @@ function renderPanel() {
   if (setup) kids.push(el('div.body', {}, [renderSetup()]));
   else {
     kids.push(
-      el('nav.tabs', { role: 'tablist' }, [['add', 'Qoʻshish'], ['list', 'Eslatmalar'], ['set', 'Sozlash']].map(([id, label]) => el('button', { type: 'button', role: 'tab', 'aria-selected': String(tab === id), text: label, onclick: () => ((tab = id), renderPanel(), ($('panel').querySelector('.body').scrollTop = 0)) }))),
+      el('nav.tabs', { role: 'tablist' }, [['add', 'Qoʻshish'], ['list', 'Eslatmalar'], ['set', 'Sozlash']].map(([id, label]) => el('button', { type: 'button', role: 'tab', 'aria-selected': String(tab === id), text: label, onclick: () => ((tab = id), (test = null), renderPanel(), ($('panel').querySelector('.body').scrollTop = 0)) }))),
       el('div.body', {}, { add: viewAdd, list: viewList, set: viewSet }[tab]())
     );
   }
   panel.replaceChildren(...kids);
   const body = panel.querySelector('.body');
   if (body) body.scrollTop = top;
-  if (keep) document.getElementById(keep)?.focus({ preventScroll: true });
+  const f = keep && document.getElementById(keep);
+  if (f) {
+    f.focus({ preventScroll: true });
+    if (caret && f.setSelectionRange) f.setSelectionRange(...caret);
+  }
 }
 
 // ---------------- Qo'shish ----------------
-const form = { text: '', when: '1h', day: '', time: '', repeat: '' }; // day: 'oy-kun' (0-asosli oy)
+const form = { text: '', when: '1h', day: '', time: '', repeat: '', own: false, auto: null, seq: 0 }; // day: 'oy-kun' (0-asosli oy)
+/**
+ * Odam vaqtini matnning o'ziga yozib qo'yadi: "ertaga soat 9 da bankka borish". Shuni tushunib, vaqtni
+ * o'zi tanlaydi (f.auto). O'zi boshqa vaqtni bosgan bo'lsa (f.own) — tegmaydi.
+ */
+async function readTime(f) {
+  const no = ++f.seq;
+  const g = f.text.trim() ? await ask('guess', { text: f.text }) : null;
+  if (no !== f.seq) return;
+  f.auto = g?.at ? g : null;
+  if (f.auto && !f.own) f.when = 'auto';
+  else if (!f.auto && f.when === 'auto') f.when = '1h';
+}
+let typing = 0;
+function typed(f, view) {
+  clearTimeout(typing);
+  typing = setTimeout(async () => {
+    const was = [f.when, f.auto && when(f.auto.at)].join();
+    await readTime(f);
+    if (was !== [f.when, f.auto && when(f.auto.at)].join() && tab === view && !setup && S.view === 'panel') renderPanel();
+  }, 280);
+}
+const whens = (f) => {
+  if (!f.auto) return WHEN;
+  const label = `${when(f.auto.at)}${f.auto.repeat ? `, ${rep(f.auto.repeat)}` : ''}`;
+  return [['auto', label], ...WHEN.filter((x) => x[1] !== label)];
+};
 const WHEN = [['10m', '10 daqiqadan keyin'], ['1h', '1 soatdan keyin'], ['eve', 'Kechqurun 19:00'], ['tom', 'Ertaga 09:00'], ['pick', 'Boshqa vaqt'], ['none', 'Vaqtsiz']];
 const REPEAT = [['', 'Bir marta'], ['daily', 'Har kuni'], ['weekdays', 'Ish kunlari'], ['weekly', 'Har hafta'], ['yearly', 'Har yili'], ['60', 'Har soatda'], ['120', 'Har 2 soatda']];
 const READY = [
@@ -263,23 +437,23 @@ const READY = [
   ['Toʻlov muddati', { when: 'pick', time: '10:00' }],
   ['Tugʻilgan kun', { when: 'pick', repeat: 'yearly', time: '09:00' }],
 ];
-function formTime() {
+function formTime({ when: w, time } = form) {
   const d = new Date();
-  if (form.when === '10m') return new Date(d.getTime() + 6e5);
-  if (form.when === '1h') return new Date(d.getTime() + 36e5);
-  if (form.when === 'eve') {
+  if (w === '10m') return new Date(d.getTime() + 6e5);
+  if (w === '1h') return new Date(d.getTime() + 36e5);
+  if (w === 'eve') {
     d.setHours(19, 0, 0, 0);
     if (d < new Date()) d.setDate(d.getDate() + 1);
     return d;
   }
-  if (form.when === 'tom') {
+  if (w === 'tom') {
     d.setDate(d.getDate() + 1);
     d.setHours(9, 0, 0, 0);
     return d;
   }
-  if (form.when === 'pick') {
+  if (w === 'pick') {
     const [mo, dd] = pickedDay();
-    const [h, m] = (form.time || '09:00').split(':').map(Number);
+    const [h, m] = (time || '09:00').split(':').map(Number);
     const x = new Date(d.getFullYear(), mo, dd, h, m, 0, 0);
     if (x.getMonth() !== mo) return null; // 31-fevral kabi
     // Shu kunning vaqti o'tgan bo'lsa: bugun — ertaga, boshqa kun — keyingi yil.
@@ -303,24 +477,28 @@ function timePick(id, val, on) {
     pickOne(`${id}-m`, mins.sort().map((x) => [x, x]), m, (v) => ((now[1] = v), on(now.join(':'))), 'Daqiqa'),
   ]);
 }
+const clearForm = () => Object.assign(form, { text: '', when: '1h', day: '', time: '', repeat: '', own: false, auto: null });
 function viewAdd() {
   const err = el('p.err', {});
-  const input = el('input.field', { id: 'f-text', placeholder: 'Nimani eslatay?', maxlength: 200, value: form.text, oninput: (e) => (form.text = e.target.value) });
+  const input = writeBox({ id: 'f-text', hint: 'Masalan: ukamga telefon qilish', max: 200, value: form.text, rows: 2, set: (v) => ((form.text = v), typed(form, 'add')), enter: () => save() });
   const save = async () => {
-    const at = formTime();
-    if (!form.text.trim()) return (err.textContent = 'Avval nimani eslatish kerakligini yozing.');
+    if (!form.text.trim()) return ((err.textContent = 'Avval nimani eslatish kerakligini yozing.'), $('f-text')?.focus());
+    clearTimeout(typing);
+    await readTime(form);
+    const auto = form.when === 'auto' ? form.auto : null;
+    const at = auto ? new Date(auto.at) : formTime();
     if (form.when === 'pick' && !at) return (err.textContent = 'Bunday sana yoʻq.');
     if (at && at < new Date()) return (err.textContent = 'Bu vaqt oʻtib ketgan.');
     const n = Number(form.repeat);
-    const repeat = !at || !form.repeat ? null : n ? { kind: 'every', everyMs: n * 6e4 } : form.repeat === 'weekly' ? { kind: 'weekly', days: [at.getDay()] } : { kind: form.repeat };
-    const r = await ask('add', { text: form.text, at: at ? at.toISOString() : null, repeat });
+    const repeat = auto ? auto.repeat : !at || !form.repeat ? null : n ? { kind: 'every', everyMs: n * 6e4 } : form.repeat === 'weekly' ? { kind: 'weekly', days: [at.getDay()] } : { kind: form.repeat };
+    const r = await ask('add', { text: auto ? auto.text : form.text, at: at ? at.toISOString() : null, repeat });
     if (r.ok === false) return (err.textContent = r.error);
-    Object.assign(form, { text: '', when: '1h', day: '', time: '', repeat: '' });
+    clearForm();
+    document.activeElement?.blur();
     tab = 'list';
     return renderPanel();
   };
-  input.onkeydown = (e) => e.key === 'Enter' && save();
-  const out = [input, el('h2', { text: 'Qachon' }), el('div.chips', {}, WHEN.map(([id, t]) => el('button.chip', { type: 'button', 'aria-pressed': String(form.when === id), text: t, onclick: () => ((form.when = id), renderPanel()) })))];
+  const out = [el('label.ask', { for: 'f-text', text: 'Nimani eslatay?' }, [el('small', { text: 'Xohlagan narsangizni oʻzingiz yozing' })]), input, el('h2', { text: 'Qachon' }), el('div.chips', {}, whens(form).map(([id, t]) => el('button.chip', { type: 'button', 'aria-pressed': String(form.when === id), text: t, onclick: () => ((form.when = id), (form.own = id !== 'auto'), renderPanel()) })))];
   if (form.when === 'pick') {
     const [mo, dd] = pickedDay();
     out.push(
@@ -331,11 +509,28 @@ function viewAdd() {
       ])
     );
   }
-  if (form.when !== 'none') out.push(el('h2', { text: 'Takrorlash' }), pickOne('f-rep', REPEAT, form.repeat, (v) => (form.repeat = v)));
+  if (!['none', 'auto'].includes(form.when)) out.push(el('h2', { text: 'Takrorlash' }), pickOne('f-rep', REPEAT, form.repeat, (v) => (form.repeat = v)));
   out.push(err, el('button.btn.main.wide', { type: 'button', text: 'Qoʻshish', onclick: save }));
-  out.push(el('h2', { text: 'Tayyor eslatmalar' }), el('div.chips', {}, READY.map(([t, o]) => el('button.chip', { type: 'button', text: t, onclick: () => (Object.assign(form, { day: '', time: '', repeat: '' }, o, { text: t }), renderPanel(), $('f-text').focus()) }))));
+  out.push(el('h2', { text: 'Yoki tayyoridan tanlang' }), el('div.chips', {}, READY.map(([t, o]) => el('button.chip', { type: 'button', text: t, onclick: () => (clearForm(), Object.assign(form, o, { text: t, own: true }), renderPanel(), $('f-text').focus()) }))));
   out.push(el('h2', { text: 'Ovoz bilan' }), el('p.note', { text: `«${S.cfg.name}, ertaga soat toʻqqizda bankka borishni eslat» deb aytsangiz ham boʻladi.` }));
   return out;
+}
+/** Yozish joyi: ichida «tozalash» tugmasi bor, Enter — saqlaydi. */
+function writeBox({ id, hint, max, value, rows = 1, set, enter, label }) {
+  const f = el(rows > 1 ? 'textarea.field.write' : 'input.field.write', { id, placeholder: hint, maxlength: max, rows: rows > 1 ? rows : null, 'aria-label': label, autocomplete: 'off', spellcheck: 'false', value });
+  const clear = el('button.clear', { type: 'button', 'aria-label': 'Tozalash', title: 'Tozalash', text: '×', onclick: () => ((f.value = ''), changed(), f.focus()) });
+  const changed = () => {
+    set(f.value.replace(/\s*\n\s*/g, ' '));
+    clear.hidden = !f.value;
+  };
+  f.oninput = changed;
+  f.onkeydown = (e) => {
+    if (e.key !== 'Enter' || e.isComposing || e.shiftKey) return;
+    e.preventDefault();
+    enter();
+  };
+  clear.hidden = !value;
+  return el('div.writebox', {}, [f, clear]);
 }
 function pickOne(id, opts, val, set, label) {
   const s = el('select.field', { id, 'aria-label': label, onchange: (e) => set(e.target.value) }, opts.map(([v, t]) => el('option', { value: v, text: t })));
@@ -344,6 +539,7 @@ function pickOne(id, opts, val, set, label) {
 }
 
 // ---------------- Eslatmalar ----------------
+const quick = { text: '', when: '1h', own: false, auto: null, seq: 0 };
 function viewList() {
   const out = [];
   if (S.cfg.prayer.on) out.push(el('h2', { text: `Namoz vaqtlari, ${S.prayer.cities.find((c) => c.id === S.cfg.prayer.city)?.label || ''}` }), el('div.prayers', {}, S.prayer.today.map((x) => el(S.prayer.next?.id === x.id && /bugun|daqiqa/.test(S.prayer.next.when) ? 'div.next' : 'div', { text: x.label }, [el('b', { text: x.time })]))));
@@ -355,9 +551,41 @@ function viewList() {
       el('button.del', { type: 'button', 'aria-label': `Oʻchirish: ${x.text}`, title: 'Oʻchirish', text: '×', onclick: () => ask('remove', { id: x.id }) }),
     ]);
   };
+  // Shu yerning o'zida: xohlagan narsasini yozib, vaqtini tanlab qo'shadi.
+  const err = el('p.err', {});
+  const add = async () => {
+    if (!quick.text.trim()) return ((err.textContent = 'Avval nimani eslatish kerakligini yozing.'), $('q-text')?.focus());
+    clearTimeout(typing);
+    await readTime(quick);
+    const auto = quick.when === 'auto' ? quick.auto : null;
+    const r = await ask('add', { text: auto ? auto.text : quick.text, at: auto ? auto.at : formTime({ when: quick.when })?.toISOString() || null, repeat: auto ? auto.repeat : null });
+    if (r.ok === false) return (err.textContent = r.error);
+    Object.assign(quick, { text: '', when: '1h', own: false, auto: null });
+    document.activeElement?.blur();
+    renderPanel();
+  };
+  out.push(
+    el('label.ask', { for: 'q-text', text: 'Yana nimani eslatay?' }, [el('small', { text: 'Xohlagan narsangizni oʻzingiz yozing' })]),
+    writeBox({ id: 'q-text', hint: 'Masalan: soat beshda bankka', max: 200, value: quick.text, set: (v) => ((quick.text = v), (err.textContent = ''), typed(quick, 'list')), enter: add }),
+    el('div.quick', {}, [
+      pickOne('q-when', whens(quick), quick.when, (v) => {
+        quick.own = v !== 'auto';
+        if (v !== 'pick') return (quick.when = v);
+        // Aniq kun va soat — to'liq shaklda, yozilgan matn bilan birga.
+        clearForm();
+        Object.assign(form, { text: quick.text, when: 'pick', own: true });
+        Object.assign(quick, { text: '', when: '1h', own: false, auto: null });
+        tab = 'add';
+        document.activeElement?.blur();
+        renderPanel();
+      }, 'Qachon'),
+      el('button.btn.main', { type: 'button', id: 'q-add', text: 'Qoʻshish', onclick: add }),
+    ]),
+    err
+  );
   out.push(el('h2', { text: 'Eslatmalar va vazifalar' }));
   if (S.items.length) out.push(el('div', {}, S.items.map(row)));
-  else out.push(el('p.note', { text: 'Hozircha boʻsh. «Qoʻshish» boʻlimida yozing yoki ovoz bilan ayting.' }));
+  else out.push(el('p.note', { text: 'Hozircha boʻsh. Yuqoriga yozing yoki ovoz bilan ayting.' }));
   if (S.done.length) out.push(el('h2', { text: 'Bugun qilingan ishlar' }), el('div', {}, S.done.slice(-12).reverse().map((x) => el('p.done', { text: x.text }))));
   return out;
 }
@@ -367,17 +595,30 @@ const set = (patch) => ask('set', patch);
 const sw = (id, on, fn, label) => el('button.sw', { id, type: 'button', role: 'switch', 'aria-checked': String(Boolean(on)), 'aria-label': label, onclick: () => fn(!on) });
 const row = (label, note, ctl) => el('div.row', {}, [el('span', { text: label }, [note ? el('small', { text: note }) : null]), ctl]);
 let mics = [];
-window.tgOrb.on('devices', ({ list }) => {
+let outs = [];
+let test = null; // «Ovozni sinash»: null | 'run' | { spoken, why }
+window.tgOrb.on('devices', ({ list, outs: o }) => {
   mics = list || [];
+  outs = o || [];
   if (tab === 'set' && !setup && S?.view === 'panel') renderPanel();
 });
+async function tryVoice() {
+  test = 'run';
+  renderPanel();
+  const r = await ask('voice-test', {});
+  test = { spoken: r.spoken === true, why: r.why || '' };
+  if (S.view === 'panel' && tab === 'set' && !setup) renderPanel();
+}
 function viewSet() {
   const c = S.cfg;
   const p = c.prayer;
   if (!c.on) return [el('p.note', { text: 'Yordamchi oʻchirilgan: mikrofon tinglanmaydi, eslatmalar faqat oddiy xabar boʻlib chiqadi.' }), el('button.btn.main.wide.last', { type: 'button', text: 'Yoqish', onclick: () => ((setup = 'hello'), renderPanel()) })];
   return [
-    row('Ismi', c.name, el('button.btn', { type: 'button', text: 'Oʻzgartirish', onclick: () => ((setup = 'name'), renderPanel()) })),
+    row('Ismi', c.name, el('button.btn', { type: 'button', text: 'Oʻzgartirish', onclick: () => (Object.assign(wiz, { name: null, first: false, err: '' }), (setup = 'name'), renderPanel(), $('w-name').select()) })),
     row('Ovozi', '', pickOne('s-voice', [['female', 'Ayol'], ['male', 'Erkak']], c.voice, (v) => set({ voice: v }))),
+    row('Ovozni sinash', '', el('button.btn', { type: 'button', id: 's-test', text: test === 'run' ? 'Gapiryapti…' : 'Eshitib koʻrish', disabled: test === 'run' || !S.ready, onclick: tryVoice })),
+    test && test !== 'run' ? el(test.spoken ? 'p.note.res' : 'p.note.res.bad', { role: 'status', text: test.spoken ? `${test.why ? 'Hozir kompyuterning oddiy ovozida gapirdim, tabiiy ovoz hozircha kelmadi.' : 'Hozir gapirdim.'} ${FIX['']}` : `${WHY[test.why] || 'Ovoz chiqmadi'}. ${FIX[test.why] || FIX.server}` }) : null,
+    outs.length > 1 || c.out ? row('Karnay', '', pickOne('s-out', [['', 'Standart'], ...outs.filter((m) => m.id !== 'default').map((m) => [m.id, m.label.slice(0, 40)])], outs.some((m) => m.id === c.out) ? c.out : '', (v) => set({ out: v }).then(tryVoice))) : null,
     el('h2', { text: 'Oʻzi eslatadi' }),
     row('Namoz vaqtlari', '', sw('s-pr', p.on, (v) => set({ prayer: { on: v } }), 'Namoz vaqtlari')),
     p.on ? row('Shahar', '', pickOne('s-city', S.prayer.cities.map((x) => [x.id, x.label]), p.city, (v) => set({ prayer: { city: v } }))) : null,
@@ -404,7 +645,7 @@ function viewSet() {
 
 // ---------------- Birinchi sozlash ----------------
 const NAMES = ['Toshkent GPT', 'Doʻstim', 'Jasur', 'Laylo', 'Malika', 'Temur'];
-const wiz = { name: '', prayer: true, city: 'toshkent', first: true, err: '' };
+const wiz = { name: null, prayer: true, city: 'toshkent', first: true, err: '' };
 function renderSetup() {
   const box = (kids, end) => el('div.setup', {}, [...kids, el('div.end', {}, end)]);
   if (setup === 'hello') {
@@ -415,7 +656,7 @@ function renderSetup() {
         el('p', { text: 'Buning uchun mikrofon doim yoniq boʻladi. Ismini aytmaguningizcha gaplar shu kompyuterdan chiqmaydi. Ismidan keyingi buyruq esa tushunish uchun serverga yuboriladi. Istalgan payt oʻchirasiz.' }),
       ],
       [
-        el('button.btn.main.wide', { type: 'button', id: 'w-on', text: 'Mikrofonni yoqish', onclick: () => ((wiz.first = true), (setup = 'load'), ask('on', {}), renderPanel()) }),
+        el('button.btn.main.wide', { type: 'button', id: 'w-on', text: 'Mikrofonni yoqish', onclick: () => (Object.assign(wiz, { name: null, first: true, err: '' }), (setup = 'load'), ask('on', {}), renderPanel()) }),
         el('button.btn.quiet.wide', { type: 'button', text: 'Hozir emas', onclick: () => ((setup = null), ask('close')) }),
       ]
     );
@@ -423,6 +664,7 @@ function renderSetup() {
   if (setup === 'load') {
     if (S.ready && !S.micError) {
       setup = 'name';
+      setTimeout(() => $('w-name')?.focus(), 60);
       return renderSetup();
     }
     const bad = headLine();
@@ -439,16 +681,26 @@ function renderSetup() {
   }
   if (setup === 'name') {
     const go = async () => {
+      if (!wiz.name.trim()) {
+        wiz.err = 'Ism yozing yoki pastdagilardan birini tanlang.';
+        renderPanel();
+        return $('w-name').focus();
+      }
       const r = await ask('enroll', { name: wiz.name });
       wiz.err = r.ok ? '' : r.error;
       if (r.ok) setup = 'teach';
       renderPanel();
       render();
     };
-    wiz.name ||= S.cfg.name;
-    const inp = el('input.field', { id: 'w-name', maxlength: 30, value: wiz.name, 'aria-label': 'Ismi', oninput: (e) => (wiz.name = e.target.value), onkeydown: (e) => e.key === 'Enter' && go() });
+    // Birinchi marta — bo'sh (o'zi yozsin), keyin — hozirgi ismi turadi: o'chirib, boshqasini yozadi.
+    wiz.name ??= wiz.first && S.cfg.name === NAMES[0] ? '' : S.cfg.name;
+    const inp = writeBox({ id: 'w-name', hint: 'Ism yoki soʻz yozing', max: 30, value: wiz.name, set: (v) => ((wiz.name = v), (wiz.err = ''), mark()), enter: go });
+    const mark = () => {
+      document.querySelectorAll('.names .chip').forEach((c) => c.setAttribute('aria-pressed', String(c.textContent === wiz.name.trim())));
+      document.querySelector('.setup .err').textContent = '';
+    };
     return box(
-      [el('h2', { text: 'Uni nima deb chaqirasiz?' }), el('p', { text: 'Oson aytiladigan, ikki-uch boʻgʻinli ism yaxshi eshitiladi.' }), inp, el('p', { text: '' }), el('div.chips', {}, NAMES.map((n) => el('button.chip', { type: 'button', 'aria-pressed': String(wiz.name === n), text: n, onclick: () => ((wiz.name = n), (wiz.err = ''), renderPanel()) }))), el('p.err', { text: wiz.err })],
+      [el('h2', { text: 'Uni nima deb chaqirasiz?' }), el('label.ask', { for: 'w-name', text: 'Oʻzingiz xohlagan ismni yozing' }, [el('small', { text: 'Istalgan ism yoki soʻz boʻladi. Ikki-uch boʻgʻinlisi yaxshi eshitiladi.' })]), inp, el('p.err', { text: wiz.err }), el('h3', { text: 'Yoki tayyoridan tanlang' }), el('div.chips.names', {}, NAMES.map((n) => el('button.chip', { type: 'button', 'aria-pressed': String(wiz.name === n), text: n, onclick: () => ((wiz.name = n), (wiz.err = ''), renderPanel()) })))],
       [el('button.btn.main.wide', { type: 'button', id: 'w-next', text: 'Davom etish', onclick: go })]
     );
   }
@@ -490,6 +742,7 @@ window.tgOrb.on('enrolled', () => {
 function renderTalk() {
   const who = { listen: 'Eshityapman', think: 'Oʻylayapman', work: 'Ishlayapman', speak: S.cfg.name }[S.state] || '';
   $('who').textContent = S.hint === 'call' ? 'Telefon' : who;
+  $('why').textContent = S.state === 'speak' && S.voice === 'off' ? WHY[S.voiceErr] || '' : '';
   $('say').textContent = S.state === 'listen' && /^Eshityapman/.test(S.caption) ? '' : S.caption || '';
   const b = (t, fn, main) => el(main ? 'button.btn.main' : 'button.btn', { type: 'button', text: t, onclick: fn });
   const acts = {
@@ -514,13 +767,13 @@ function render() {
   const px = S.view === 'dot' ? 104 : S.view === 'panel' && setup !== 'teach' ? 152 : 300;
   if (cv.width !== px) cv.width = cv.height = px;
   if (S.view === 'talk') {
-    const k = [S.state, S.hint, S.caption].join('|');
+    const k = [S.state, S.hint, S.caption, S.voice, S.voiceErr].join('|');
     if (k !== lastTalk) renderTalk();
     lastTalk = k;
   } else lastTalk = '';
   if (S.view === 'panel') {
     // Yozib turgan odamning matni o'chib ketmasin.
-    const typing = ['INPUT', 'SELECT'].includes(document.activeElement?.tagName) && document.activeElement.type !== 'button';
+    const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) && document.activeElement.type !== 'button';
     if (!typing || setup === 'teach' || setup === 'load') renderPanel();
     const bar = $('w-bar');
     if (bar) bar.style.width = `${S.loadPct || 0}%`;
@@ -531,6 +784,7 @@ function render() {
 window.tgOrb.on('state', (s) => {
   const first = !S;
   S = s;
+  outId = s.cfg.out || '';
   if (first && !s.cfg.on && s.view === 'panel') setup ||= 'hello';
   render();
 });

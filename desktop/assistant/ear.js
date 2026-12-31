@@ -182,8 +182,24 @@ async function loadModel(url) {
   model.on('error', (m) => send('error', { where: 'model', message: String(m?.error || '') }));
 }
 
-async function openMic(deviceId) {
+/**
+ * Mikrofon doim yoniq turadi. Bluetooth naushnik mikrofoni ochiq tursa, naushnik "telefon" rejimiga o'tadi:
+ * musiqa buziladi, ba'zi kompyuterlarda ovoz umuman eshitilmay qoladi. Shuning uchun odam o'zi tanlamagan
+ * bo'lsa va kompyuterning o'z mikrofoni bo'lsa — o'shani olamiz.
+ */
+async function bestMic(deviceId) {
+  if (deviceId) return deviceId;
+  const all = (await navigator.mediaDevices.enumerateDevices().catch(() => [])).filter((d) => d.kind === 'audioinput');
+  const BT = /bluetooth|hands-?free|airpods|\bbuds\b|\btws\b/i;
+  const std = all.find((d) => d.deviceId === 'default') || all[0];
+  if (!std || !BT.test(std.label)) return '';
+  const own = all.find((d) => !['default', 'communications'].includes(d.deviceId) && d.label && !BT.test(d.label) && !/monitor|stereo mix|virtual|cable|стерео микшер/i.test(d.label));
+  return own?.deviceId || '';
+}
+
+async function openMic(wanted) {
   closeMic();
+  const deviceId = await bestMic(wanted);
   stream = await navigator.mediaDevices.getUserMedia({
     audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(deviceId ? { deviceId: { ideal: deviceId } } : {}) },
   });
@@ -196,7 +212,7 @@ async function openMic(deviceId) {
   const track = stream.getAudioTracks()[0];
   track.addEventListener('ended', () => {
     send('mic', { ok: false, reason: 'ended' });
-    setTimeout(() => openMic(deviceId).then(() => send('mic', { ok: true }), () => {}), 3000);
+    setTimeout(() => openMic(wanted).then(() => send('mic', { ok: true }), () => {}), 3000);
   });
   if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
 }
@@ -259,8 +275,9 @@ window.tgOrb.on('close', () => {
   closeMic();
 });
 window.tgOrb.on('devices', async () => {
-  const list = (await navigator.mediaDevices.enumerateDevices().catch(() => [])).filter((d) => d.kind === 'audioinput' && d.deviceId !== 'communications');
-  send('devices', { list: list.map((d) => ({ id: d.deviceId, label: d.label || 'Mikrofon' })) });
+  const all = (await navigator.mediaDevices.enumerateDevices().catch(() => [])).filter((d) => d.deviceId !== 'communications');
+  const of = (kind, name) => all.filter((d) => d.kind === kind).map((d) => ({ id: d.deviceId, label: d.label || name }));
+  send('devices', { list: of('audioinput', 'Mikrofon'), outs: of('audiooutput', 'Karnay') });
 });
 
 // Batareya darajasi (kam qolsa aytib qo'yish uchun).

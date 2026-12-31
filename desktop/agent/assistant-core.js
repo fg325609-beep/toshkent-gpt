@@ -11,12 +11,15 @@
 //      Qolganini server (AI) tushunadi.
 // ============================================================
 
-/** Yozuvni bir xil ko'rinishga keltiradi: kichik harf, bitta tirnoq, ortiqcha belgilarsiz. */
+// Kirillcha yozadiganlar uchun: "Жасур", "эртага соат 9 да" ham tushunilsin.
+const CYR = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'j', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'x', ц: 's', ч: 'ch', ш: 'sh', щ: 'sh', ъ: "'", ы: 'i', ь: '', э: 'e', ю: 'yu', я: 'ya', ў: "o'", қ: 'q', ғ: "g'", ҳ: 'h' };
+const latin = (s) => s.replace(/(^|[^а-яёўқғҳ])е/g, '$1ye').replace(/[а-яёўқғҳ]/g, (c) => CYR[c] ?? c);
+
+/** Yozuvni bir xil ko'rinishga keltiradi: lotin, kichik harf, bitta tirnoq, ortiqcha belgilarsiz. */
 function norm(s) {
-  return String(s || '')
-    .toLowerCase()
+  return latin(String(s || '').toLowerCase())
     .replace(/[ʻʼ‘’`´]/g, "'")
-    .replace(/[^a-z0-9':\-\sа-яёўқғҳ]/g, ' ')
+    .replace(/[^a-z0-9':\-\s]/g, ' ')
     .replace(/(\s)-|-(\s)/g, '$1$2')
     .replace(/\s+/g, ' ')
     .trim();
@@ -410,11 +413,13 @@ function parseWhen(text, now = new Date(), prayer = null) {
   // --- soat ---
   let h = null;
   let m = 0;
+  let exact = false; // "08:00" deb yozilgan: ertalabki sakkiz, kechki emas
   const clock = words.findIndex((w) => /^\d{1,2}:\d{2}/.test(w));
   if (clock >= 0) {
     const [, a, b] = words[clock].match(/^(\d{1,2}):(\d{2})/);
     h = Number(a);
     m = Number(b);
+    exact = a.length === 2 && a[0] === '0';
     use(clock);
     if (/^soat$/.test(words[clock - 1] || '')) use(clock - 1);
     if (/^(?:da|ga)$/.test(words[clock + 1] || '')) use(clock + 1);
@@ -454,10 +459,11 @@ function parseWhen(text, now = new Date(), prayer = null) {
       else if (part === 'noon' && h >= 1 && h <= 5) h += 12;
       else if (part === 'night' && h >= 7 && h < 12) h += 12;
       else if (part === 'night' && h === 12) h = 0;
-      else if (!part && h < 12) {
+      else if (!part && h < 12 && !exact) {
         // Aniq aytilmagan: bugun bo'lsa — eng yaqin keladigan; boshqa kun bo'lsa — odatdagi kunduzgi vaqt.
         const today = !day || day.toDateString() === now.toDateString();
-        if (today && atTime(now, h, m) <= now) h += 12;
+        // Har kunlik ishda "sakkizda" — ertalabki sakkiz, hozir kunduzi bo'lsa ham.
+        if (today && !repeat && atTime(now, h, m) <= now) h += 12;
         else if (h >= 1 && h <= 6) h += 12;
       }
     }
@@ -515,6 +521,30 @@ function reminderText(rest) {
   t = t.replace(/(sh|k|gan|m)(?:im)?ni$/, (x) => x.replace(/ni$/, ''));
   t = t.replace(/\bborligini$/, 'bor').replace(/\b(kun|to'lov|ish|uchrashuv|dori|imtihon)ni$/, '$1');
   return t ? t[0].toUpperCase() + t.slice(1) : '';
+}
+
+/**
+ * Qo'lda yozilgan eslatma: "Ertaga soat 9 da Bankka borish" → vaqti va "Bankka borish" (odam yozganicha,
+ * katta harf va belgilari bilan). Matnda vaqt bo'lmasa — null.
+ */
+function typedReminder(text, now = new Date(), prayer = null) {
+  const src = String(text || '').replace(/\s+/g, ' ').trim();
+  const w = parseWhen(src, now, prayer);
+  if (!w) return null;
+  const want = w.rest.split(' ').filter(Boolean);
+  const kept = [];
+  for (const tok of src.split(' ')) {
+    const n = norm(tok);
+    if (n && n === want.slice(0, n.split(' ').length).join(' ')) {
+      kept.push(tok);
+      want.splice(0, n.split(' ').length);
+    }
+  }
+  const short = reminderText(w.rest);
+  let out = !want.length && norm(short) === norm(w.rest) ? kept.join(' ') : short.replace(/([og])'/gi, '$1ʻ');
+  out = out.replace(/^[\s,.;:–-]+|[\s,;:–-]+$/g, '');
+  out = out ? out[0].toUpperCase() + out.slice(1) : src;
+  return { at: w.at, repeat: w.repeat, vague: w.vague, text: out };
 }
 
 // ---------------- Buyruqlar ----------------
@@ -648,8 +678,50 @@ function parseCommand(input, ctx = {}) {
   return null;
 }
 
+// ---------------- Kompyuterning o'z ovozi uchun ----------------
+const DIGIT_W = ['nol', 'bir', 'ikki', 'uch', "to'rt", 'besh', 'olti', 'yetti', 'sakkiz', "to'qqiz"];
+const TEN_W = ['', "o'n", 'yigirma', "o'ttiz", 'qirq', 'ellik', 'oltmish', 'yetmish', 'sakson', "to'qson"];
+function numWords(n) {
+  if (n < 10) return DIGIT_W[n];
+  if (n < 100) return `${TEN_W[Math.floor(n / 10)]}${n % 10 ? ` ${DIGIT_W[n % 10]}` : ''}`;
+  for (const [v, name] of [[1e9, 'milliard'], [1e6, 'million'], [1e3, 'ming'], [100, 'yuz']]) {
+    if (n < v) continue;
+    const head = Math.floor(n / v);
+    return `${head === 1 && v <= 1e3 ? '' : `${numWords(head)} `}${name}${n % v ? ` ${numWords(n % v)}` : ''}`;
+  }
+  return String(n);
+}
+/** Raqamlarni so'z bilan yozadi: "08:32" → "sakkiz o'ttiz ikki", "23 foiz" → "yigirma uch foiz", "31-dekabr" → "o'ttiz birinchi dekabr". */
+function spellNumbers(text) {
+  return String(text || '')
+    .replace(/[ʻʼ‘’`´]/g, "'")
+    .replace(/\b(\d{1,2}):(\d{2})\b/g, (_, h, m) => (Number(m) ? `${numWords(Number(h))} ${numWords(Number(m))}` : numWords(Number(h))))
+    .replace(/(\d)[\s\u00a0](?=\d{3}(?!\d))/g, '$1')
+    .replace(/(\d+)\s*%/g, '$1 foiz')
+    .replace(/(\d+)-(?=[a-z])/gi, (_, n) => {
+      const w = numWords(Number(n));
+      return `${w}${/[aeiou]$/.test(w) ? 'nchi' : 'inchi'} `;
+    })
+    .replace(/(\d+)[.,](\d+)/g, (_, a, b) => `${numWords(Number(a))} butun ${numWords(Number(b))}`)
+    .replace(/\d+/g, (n) => (n.length > 12 ? n.split('').map((d) => DIGIT_W[d]).join(' ') : numWords(Number(n))));
+}
+// Windows va macOS'da o'zbekcha ovoz yo'q, lekin ruscha ovoz ko'pchilikda bor: kirillcha yozilgan
+// o'zbekcha matnni tushunarli o'qiydi. Internet yoki ovoz xizmati ishlamaganda jim qolmaslik uchun.
+const RU = [[/sh/g, 'ш'], [/ch/g, 'ч'], [/yo'/g, 'йу'], [/o'/g, 'у'], [/g'/g, 'г'], [/ya/g, 'я'], [/yu/g, 'ю'], [/yo/g, 'ё'], [/ye/g, 'е'], [/([qx])i/g, '$1ы'], [/'/g, '']];
+const RU1 = { a: 'а', b: 'б', c: 'к', d: 'д', e: 'э', f: 'ф', g: 'г', h: 'х', i: 'и', j: 'дж', k: 'к', l: 'л', m: 'м', n: 'н', o: 'о', p: 'п', q: 'к', r: 'р', s: 'с', t: 'т', u: 'у', v: 'в', w: 'в', x: 'х', y: 'й', z: 'з' };
+const TR1 = { "o'": 'ö', "g'": 'ğ', sh: 'ş', ch: 'ç', q: 'k', x: 'h', j: 'c' };
+/** Ovoz tiliga qarab matnni tayyorlaydi: 'uz' — o'zi, 'ru' — kirillcha, 'tr' — turkcha yozuvda; boshqasi — null (tushunarsiz bo'ladi). */
+function forLocalVoice(text, lang) {
+  const l = String(lang || '').toLowerCase().slice(0, 2);
+  if (l === 'uz') return String(text || '');
+  if (l !== 'ru' && l !== 'tr') return null;
+  const t = spellNumbers(text).toLowerCase();
+  if (l === 'tr') return t.replace(/o'|g'|sh|ch|[qxj]/g, (c) => TR1[c]).replace(/'/g, '');
+  return RU.reduce((a, [re, to]) => a.replace(re, to), t).replace(/[a-z]/g, (c) => RU1[c]);
+}
+
 module.exports = {
   DEFAULT_NAME, SITES, DAYS, MONTHS, PRAYERS,
-  norm, sounds, similar, isDefaultName, cleanName, checkName, findName, maybeName, numbers, parseWhen, parseCommand, reminderText, sayWhen, sayRepeat, hhmm, findSite,
+  norm, sounds, similar, isDefaultName, cleanName, checkName, findName, maybeName, numbers, parseWhen, parseCommand, reminderText, typedReminder, forLocalVoice, spellNumbers, sayWhen, sayRepeat, hhmm, findSite,
   isYes: (t) => YES.test(norm(t)), isNo: (t) => NO.test(norm(t)), isStop: (t) => STOP.test(norm(t)),
 };

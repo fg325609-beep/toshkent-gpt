@@ -653,8 +653,8 @@ function setupSession() {
   ses.setPermissionRequestHandler((wc, permission, callback, details) => {
     const origin = originOf(details?.requestingUrl || wc.getURL());
     if (permission === 'pointerLock' || permission === 'fullscreen') return callback(true);
-    // Yordamchining o'z sahifasi: faqat mikrofon.
-    if (String(wc?.getURL?.() || '').startsWith(`${ASSISTANT_ORIGIN}/`)) return callback(permission === 'media' && (details?.mediaTypes || []).every((t) => t === 'audio'));
+    // Yordamchining o'z sahifasi: faqat mikrofon va karnay tanlash.
+    if (String(wc?.getURL?.() || '').startsWith(`${ASSISTANT_ORIGIN}/`)) return callback(permission === 'speaker-selection' || (permission === 'media' && (details?.mediaTypes || []).every((t) => t === 'audio')));
     if (!ALLOWED_ORIGINS.has(origin)) return callback(false);
     if (permission === 'media') {
       const types = details?.mediaTypes || [];
@@ -664,7 +664,7 @@ function setupSession() {
   });
   ses.setPermissionCheckHandler((wc, permission, requestingOrigin) => {
     if (permission === 'pointerLock' || permission === 'fullscreen') return true;
-    if (String(requestingOrigin || '').startsWith(ASSISTANT_ORIGIN)) return permission === 'media';
+    if (String(requestingOrigin || '').startsWith(ASSISTANT_ORIGIN)) return permission === 'media' || permission === 'speaker-selection';
     if (!ALLOWED_ORIGINS.has(requestingOrigin)) return false;
     return ['notifications', 'clipboard-sanitized-write', 'media', 'speaker-selection'].includes(permission);
   });

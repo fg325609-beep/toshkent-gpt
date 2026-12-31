@@ -9,11 +9,13 @@ import { createHash } from 'node:crypto';
 import { GoogleGenAI } from '@google/genai';
 import { getRedis } from './redis';
 import { getSettings } from './settings';
-import { DEFAULT_MODEL, withRetry } from './ai-generation';
+import { DEFAULT_MODEL, isQuotaError, withDeadline, withRetry } from './ai-generation';
 import { claudeConfigured, claudeMessage, CLAUDE_FAST } from './claude';
 import { recordAiCost } from './ai-cost';
 import { generateSpeechMp3, resolvePrebuiltVoice, geminiKey } from './tts';
 import { webSearch } from './web-tools';
+import { elevenEnabled, elevenSpeech } from './elevenlabs';
+import { resolveElevenVoiceFor } from './voice';
 
 export const LISTEN_DAILY = { pro: 200, max: 400, promax: 800 };
 export const SAY_DAILY = { lite: 40, pro: 300, max: 600, promax: 1200 };
@@ -263,19 +265,85 @@ export async function understand({ audio, ctx: c, signal }) {
 
 const STYLE = 'a calm, friendly personal assistant speaking natural Uzbek at an easy, slightly brisk pace';
 
-/** Matn → MP3 (base64). hot — boshqalarda ham takrorlanadigan gap (keshlanadi). beforeMake() — keshda bo'lmasa, limit tekshiruvi. */
-export async function speech({ text, voice, hot, beforeMake }) {
+// Oldindan tayyorlash (yordamchi yoqilgandan keyin tez-tez aytiladigan gaplar). Google ovoz modellarida
+// chegara juda past (daqiqasiga ~10, kuniga ~100 ta), shuning uchun butun sayt bo'yicha sekin va oz-ozdan:
+// jonli javoblarga doim joy qoladi. Tayyor bo'lgan gap keshda qoladi va hammaga xizmat qiladi.
+const AHEAD_EVERY_S = 12;
+const AHEAD_DAILY = 40;
+async function aheadTurn() {
+  const redis = getRedis();
+  if (!redis) return true;
+  try {
+    if (!(await redis.set('tg:say:slot', '1', { nx: true, ex: AHEAD_EVERY_S }))) return false;
+    const k = `tg:say:ahead:${day()}`;
+    const n = await redis.incr(k);
+    if (n === 1) await redis.expire(k, 2 * 24 * 60 * 60);
+    return n <= AHEAD_DAILY;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Ilova 1.4.0 umumiy gaplarni birdaniga (30 dan ortiq) so'rab, ovoz chegarasini bir daqiqada tugatib qo'yardi.
+ * Bitta odamga daqiqasiga 5 ta yangi umumiy gap: eski ilova to'xtaydi, jonli javobga (shaxsiy gap) bu tegmaydi.
+ */
+async function calmPace(email) {
+  const redis = getRedis();
+  if (!redis) return true;
+  try {
+    const k = `tg:say:pace:${email}:${Math.floor(Date.now() / 60_000)}`;
+    const n = await redis.incr(k);
+    if (n === 1) await redis.expire(k, 120);
+    return n <= 5;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Matn → MP3 (base64). hot — boshqalarda ham takrorlanadigan gap (keshlanadi); ahead — hozir aytilmaydi,
+ * oldindan tayyorlanyapti (navbat bo'lmasa { later: true }). beforeMake() — keshda bo'lmasa, limit tekshiruvi: { planId } yoki false.
+ * Asosiy ovoz ishlamasa (chegara tugagan), sozlangan bo'lsa — ElevenLabs.
+ */
+export async function speech({ text, voice, hot, ahead = false, email, beforeMake }) {
   const settings = await getSettings().catch(() => null);
-  const v = resolvePrebuiltVoice(voice === 'male' ? 'male' : 'female', settings);
+  const gender = voice === 'male' ? 'male' : 'female';
+  const v = resolvePrebuiltVoice(gender, settings);
   const redis = hot && text.length <= 160 ? getRedis() : null;
   const key = `tg:say:${createHash('sha1').update(`1|${v}|${text}`).digest('hex')}`;
   if (redis) {
     const hit = await redis.get(key).catch(() => null);
     if (typeof hit === 'string' && hit.length > 500) return { audio: hit, cached: true };
   }
-  if (beforeMake && !(await beforeMake())) return { limit: true };
-  const ai = new GoogleGenAI({ apiKey: geminiKey() });
-  const audio = await generateSpeechMp3(ai, text, { voice: v, style: STYLE });
-  if (redis && audio.length < 400_000) redis.set(key, audio, { ex: 45 * 24 * 60 * 60 }).catch(() => {});
-  return { audio, cached: false };
+  if (ahead && !(await aheadTurn())) return { later: true };
+  const allowed = beforeMake ? await beforeMake() : { planId: 'lite' };
+  if (!allowed) return { limit: true };
+  if (hot && !ahead && !(await calmPace(email))) return { busy: true };
+  const keep = (audio, days) => {
+    if (redis && audio.length < 400_000) redis.set(key, audio, { ex: days * 24 * 60 * 60 }).catch(() => {});
+    return { audio, cached: false };
+  };
+  let first;
+  try {
+    const ai = new GoogleGenAI({ apiKey: geminiKey() });
+    // Sekinlashib qolsa kutib o'tirmaymiz: foydalanuvchi javobni hozir eshitishi kerak.
+    return keep(await withDeadline(() => generateSpeechMp3(ai, text, { voice: v, style: STYLE }), ahead ? 45_000 : 11_000), 120);
+  } catch (err) {
+    first = err;
+  }
+  if (!ahead && elevenEnabled(settings)) {
+    try {
+      const el = await resolveElevenVoiceFor(email, gender, settings);
+      if (el) {
+        const out = await elevenSpeech({ text, voiceId: el.id, settings, email, planId: allowed.planId, channel: 'desktop' });
+        const audio = out.mp3 || (out.url ? Buffer.from(await (await fetch(out.url, { signal: AbortSignal.timeout(8000) })).arrayBuffer()).toString('base64') : '');
+        if (audio.length > 500) return keep(audio, 7);
+      }
+    } catch (err) {
+      console.warn('[yordamchi ovozi] zaxira ovoz:', String(err?.message || err).slice(0, 160));
+    }
+  }
+  first.quota = isQuotaError(first);
+  throw first;
 }

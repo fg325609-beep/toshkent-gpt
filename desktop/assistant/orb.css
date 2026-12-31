@@ -14,7 +14,7 @@
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; overflow: hidden; background: transparent; }
 body { font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Noto Sans", sans-serif; color: var(--text); user-select: none; -webkit-font-smoothing: antialiased; }
-button, input, select { font: inherit; color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; border: 0; background: none; }
 :focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 [hidden] { display: none !important; }
@@ -41,7 +41,8 @@ button { cursor: pointer; border: 0; background: none; }
 #who { font-size: 12px; color: var(--teal); margin-bottom: 2px; }
 [data-state="speak"] #who { color: var(--gold); }
 #say { font-size: 15px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-#say:empty, #who:empty, #acts:empty { display: none; }
+#why { margin-top: 6px; font-size: 12.5px; color: var(--red); }
+#say:empty, #who:empty, #why:empty, #acts:empty { display: none; }
 #acts { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
 @keyframes rise { from { opacity: 0; transform: translateX(8px); } }
 
@@ -73,6 +74,17 @@ button { cursor: pointer; border: 0; background: none; }
 .field::placeholder { color: var(--faint); }
 .field:focus { outline: none; border-color: var(--teal); }
 select.field { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--soft) 50%), linear-gradient(-45deg, transparent 50%, var(--soft) 50%); background-size: 5px 5px; background-position: right 17px center, right 12px center; background-repeat: no-repeat; padding-right: 32px; }
+.ask { display: block; font-size: 16px; font-weight: 650; color: var(--text); margin-bottom: 8px; }
+.ask small { display: block; font-size: 13px; font-weight: 400; color: var(--soft); margin-top: 1px; }
+.writebox { position: relative; }
+.write { display: block; padding: 13px 40px 13px 14px; font-size: 16px; line-height: 1.35; border: 1.5px solid rgba(69, 196, 184, .55); border-radius: 13px; resize: none; }
+.clear { position: absolute; right: 7px; top: 9px; width: 30px; height: 30px; border-radius: 9px; color: var(--soft); font-size: 18px; line-height: 1; }
+.clear:hover { color: var(--text); background: #22302d; }
+.quick { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 8px; }
+.quick .btn { padding: 0 18px; font-size: 14px; }
+.prayers + .ask { margin-top: 20px; }
+.res { padding: 10px 0 12px; }
+.body p.res.bad { color: var(--red); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { padding: 7px 12px; border-radius: 99px; background: var(--ink-2); border: 1px solid var(--line); font-size: 13px; }
 .chip:hover { border-color: rgba(214, 240, 234, .28); }
@@ -115,6 +127,9 @@ select.field { appearance: none; background-image: linear-gradient(45deg, transp
 .setup { padding: 4px 6px 6px; display: flex; flex-direction: column; min-height: 100%; }
 .setup h2 { font-size: 20px; line-height: 1.25; font-weight: 650; letter-spacing: -.01em; color: var(--text); margin: 0 0 8px; }
 .setup p { color: var(--soft); margin-bottom: 14px; }
+.setup p.err { color: var(--red); margin: 6px 0 4px; }
+.setup h3 { font-size: 13px; font-weight: 600; color: var(--soft); margin: 6px 0 8px; }
+.setup .ask { margin-top: 6px; }
 .setup .end { margin-top: auto; padding-top: 16px; display: grid; gap: 6px; }
 .count { display: flex; gap: 8px; margin: 6px 0 14px; }
 .count i { flex: 1; height: 6px; border-radius: 9px; background: #2a3634; }

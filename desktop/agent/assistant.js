@@ -33,7 +33,7 @@ const TALK = { width: 420, height: 190 };
 const DOT = { width: 60, height: 60 };
 
 const DEFAULTS = {
-  on: false, invited: false, name: core.DEFAULT_NAME, heard: [], voice: 'female', side: 'right', y: 0.62, dot: true, autostart: true, hotkey: true, mic: '',
+  on: false, invited: false, name: core.DEFAULT_NAME, heard: [], voice: 'female', side: 'right', y: 0.62, dot: true, autostart: true, hotkey: true, mic: '', out: '',
   brief: true, evening: true, eveningAt: '21:00', calls: true, battery: true, rest: false, restEvery: 50,
   prayer: { on: true, city: 'toshkent', before: 10, at: true, shift: 0 },
   quiet: { on: true, from: '23:00', to: '06:00' },
@@ -63,6 +63,7 @@ const P = {
   rest: 'Anchadan beri ishlayapsiz. Bir necha daqiqa dam olib, koʻzingizga ham dam bering.',
   quiet: 'Xoʻp, jim turaman.',
   ready: 'Tayyor! Endi ismimni aytib chaqirsangiz boʻladi.',
+  test: 'Salom! Ovozim yaxshi eshitilyaptimi?',
 };
 const PRAYER_SAY = {};
 for (const k of ['bomdod', 'peshin', 'asr', 'shom', 'xufton']) PRAYER_SAY[k] = { at: `${namoz.NAMES[k]} namozi vaqti kirdi.` };
@@ -113,6 +114,8 @@ function createAssistant(o) {
   let status = { at: 0, signedIn: false, pro: false, name: '' };
   let hint = ''; // sharcha yonidagi tugma: 'pro' | 'signin' | 'alert' | 'call' | 'task' | 'confirm'
   let speaking = null;
+  let voice = ''; // gapirish paytida: 'wait' (ovoz tayyorlanyapti) | 'on' (hozir eshitilyapti) | 'off' (faqat yozma)
+  let voiceErr = ''; // oxirgi javob nega ovozsiz qoldi: offline | signin | limit | busy | server | output | nodevice
   let wokeSeg = 0;
   let bareSeg = 0;
   let wokeTo = 0;
@@ -168,7 +171,7 @@ function createAssistant(o) {
     if (alive(orb)) return;
     orb = new BrowserWindow({
       ...bounds('dot'), show: false, frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false,
-      skipTaskbar: true, alwaysOnTop: true, hasShadow: false, focusable: platform !== 'linux', title: 'ToshkentGPT yordamchi', icon, type: platform === 'linux' ? 'toolbar' : undefined, webPreferences: pagePrefs(),
+      skipTaskbar: true, alwaysOnTop: true, hasShadow: false, focusable: platform !== 'linux', title: 'ToshkentGPT yordamchi', icon, type: platform === 'linux' ? 'toolbar' : undefined, webPreferences: { ...pagePrefs(), autoplayPolicy: 'no-user-gesture-required' },
     });
     orb.setAlwaysOnTop(true, 'floating');
     try {
@@ -219,7 +222,7 @@ function createAssistant(o) {
     const now = new Date();
     const t = reminders.today();
     return {
-      cfg, state, caption, view, ready, micError, loadPct, hint, alert: lastAlert ? { id: lastAlert.id, text: lastAlert.text } : null,
+      cfg, state, caption, view, voice, voiceErr, ready, micError, loadPct, hint, alert: lastAlert ? { id: lastAlert.id, text: lastAlert.text } : null,
       enroll: enroll ? { name: enroll.name, count: enroll.heard.length, last: enroll.last || '' } : null,
       quietUntil: quietUntil > Date.now() ? quietUntil : 0,
       status: { signedIn: status.signedIn, pro: status.pro, name: status.name },
@@ -281,29 +284,33 @@ function createAssistant(o) {
   // ---------------- Ovoz ----------------
   const voiceFile = (text) => path.join(voiceDir, `${crypto.createHash('sha1').update(`${cfg.voice}|${text}`).digest('hex')}.mp3`);
 
-  async function getVoice(text, { private: priv = false, timeout = 14000 } = {}) {
+  /** Matnning ovozi: { mp3 } yoki { why } (nega yo'q) yoki { later } (oldindan tayyorlashda navbat kutilsin). */
+  async function getVoice(text, { private: priv = false, ahead = false, timeout = 13000 } = {}) {
     const f = voiceFile(text);
     try {
       const b = fs.readFileSync(f);
       if (b.length > 400) {
         fs.utimes(f, new Date(), new Date(), () => {});
-        return b;
+        return { mp3: b };
       }
     } catch {}
-    if (!online()) return null;
+    if (!online()) return { why: 'offline' };
+    let r;
     try {
-      const r = await api('/api/assistant/say', { text, voice: cfg.voice, private: priv }, timeout);
-      if (r.status !== 200 || !r.body?.audio) return null;
-      const b = Buffer.from(r.body.audio, 'base64');
-      if (b.length < 400) return null;
-      try {
-        fs.mkdirSync(voiceDir, { recursive: true });
-        fs.writeFileSync(f, b);
-      } catch {}
-      return b;
+      r = await api('/api/assistant/say', { text, voice: cfg.voice, private: priv, ...(ahead ? { ahead: true } : {}) }, ahead ? 50000 : timeout);
     } catch {
-      return null;
+      return { why: online() ? 'server' : 'offline' };
     }
+    if (r.body?.later) return { later: true };
+    if (r.status === 401) return { why: 'signin' };
+    if (r.status !== 200 || !r.body?.audio) return { why: ['limit', 'busy'].includes(r.body?.why) ? r.body.why : r.status === 429 ? 'limit' : 'server' };
+    const b = Buffer.from(r.body.audio, 'base64');
+    if (b.length < 400) return { why: 'server' };
+    try {
+      fs.mkdirSync(voiceDir, { recursive: true });
+      fs.writeFileSync(f, b);
+    } catch {}
+    return { mp3: b };
   }
 
   function trimVoices() {
@@ -319,24 +326,50 @@ function createAssistant(o) {
   }
 
   let warming = false;
-  /** Tez-tez aytiladigan gaplarni oldindan tayyorlaydi — keyin javob darhol va internetsiz ham chiqadi. */
+  let warmAt = 0; // keyingi urinish shu vaqtdan keyin
+  const warmList = () => [...Object.values(P).flat(), ...Object.values(PRAYER_SAY).map((x) => x.at), ...['bomdod', 'peshin', 'asr', 'shom', 'xufton'].map((k) => beforeText(k))];
+  /**
+   * Tez-tez aytiladigan gaplarni oldindan, shoshmasdan tayyorlaydi — keyin javob darhol va internetsiz ham chiqadi.
+   * Ovoz xizmatining chegarasi past: hammasini birdan so'rasak, jonli javobga joy qolmaydi. Shuning uchun
+   * server navbat beradi (later), xato bo'lsa — yarim soatdan keyin yana urinamiz.
+   */
   async function warm() {
-    if (warming || !cfg.on) return;
+    if (warming || !cfg.on || Date.now() < warmAt) return;
     warming = true;
+    const gender = cfg.voice;
     try {
       if ((await checkStatus()).signedIn) {
-        const list = [...Object.values(P).flat(), ...Object.values(PRAYER_SAY).map((x) => x.at), ...['bomdod', 'peshin', 'asr', 'shom', 'xufton'].map((k) => beforeText(k))];
-        let bad = 0;
-        for (const t of list) {
-          if (!cfg.on || quitting || bad > 2) break;
-          if (fs.existsSync(voiceFile(t))) continue;
-          if (!(await getVoice(t))) bad++;
-          await wait(state === 'idle' ? 350 : 2500);
+        let waits = 0;
+        for (const t of warmList()) {
+          for (;;) {
+            if (!cfg.on || quitting || gender !== cfg.voice || fs.existsSync(voiceFile(t))) break;
+            if (state !== 'idle') {
+              await wait(3000);
+              continue;
+            }
+            const v = await getVoice(t, { ahead: true });
+            if (v.mp3) {
+              waits = 0;
+              break;
+            }
+            if (v.why || ++waits > 12) {
+              warmAt = Date.now() + 30 * 60e3;
+              return;
+            }
+            await wait(o.warmGap ?? 13000);
+          }
+          if (!cfg.on || quitting || gender !== cfg.voice) return;
+          await wait(Math.min(400, o.warmGap ?? 400));
         }
+        warmAt = Date.now() + 6 * 3600e3;
       }
       trimVoices();
     } finally {
       warming = false;
+      if (cfg.on && !quitting && gender !== cfg.voice) {
+        warmAt = 0;
+        later(warm, 500);
+      }
     }
   }
 
@@ -365,6 +398,13 @@ function createAssistant(o) {
     return false;
   }
 
+  /** Javob ovozsiz (faqat yozma) qoldi: «Gapiryapman» deb turmaymiz, sababini ko'rsatamiz. */
+  function silent(why) {
+    voice = 'off';
+    voiceErr = why || '';
+    push();
+  }
+
   /**
    * Gapiradi va yozuvini ko'rsatadi. asked — foydalanuvchi hozir so'ragan (doim ovoz bilan aytiladi);
    * own — o'zi belgilagan vaqt (eslatma, taymer): tungi jim soatlarda ham aytiladi, "jim tur" desa — yo'q.
@@ -376,20 +416,31 @@ function createAssistant(o) {
     const line = String(text || '').trim();
     if (!line) return false;
     earMode('off');
+    voice = 'wait';
+    voiceErr = '';
     setState('speak', line, { hint: h });
     const mute = !asked && (Date.now() < quietUntil || (!own && inQuietHours()) || (await inCall()));
     let spoken = false;
-    if (!mute) {
-      const mp3 = await getVoice(line, { private: priv && !common });
+    if (mute) silent('');
+    else {
+      const { mp3, why } = await getVoice(line, { private: priv && !common });
       if (my !== turn) return false;
-      if (mp3) {
-        spoken = await new Promise((resolve) => {
+      if (!mp3) log(`ovoz yoʻq: ${why}`);
+      const play = (type, data) =>
+        new Promise((resolve) => {
           speaking = { my, resolve };
-          tell(orb, 'play', { id: my, mp3: new Uint8Array(mp3) });
+          tell(orb, type, { id: my, ...data });
           setTimeout(() => speaking?.my === my && speaking.resolve(false), 45000);
         });
-        speaking = null;
-      } else tell(orb, 'chime', { kind: 'note' });
+      if (mp3) spoken = await play('play', { mp3: new Uint8Array(mp3), out: cfg.out });
+      // Server ovozi bo'lmasa — kompyuterning o'z ovozi (bo'lsa): jim qolgandan yaxshi.
+      else spoken = await play('local', { texts: { uz: core.forLocalVoice(line, 'uz'), ru: core.forLocalVoice(line, 'ru'), tr: core.forLocalVoice(line, 'tr') } });
+      if (speaking?.my === my) speaking = null;
+      if (my !== turn) return spoken;
+      if (!spoken) {
+        silent(mp3 ? voiceErr || 'output' : why);
+        if (!mp3) tell(orb, 'chime', { kind: 'note' });
+      } else if (!mp3) voiceErr = why;
     }
     if (my !== turn) return spoken;
     if (!spoken) await wait(Math.min(9000, 1800 + line.length * 45));
@@ -1066,6 +1117,7 @@ function createAssistant(o) {
 
   function everyMinute() {
     if (!cfg.on) return;
+    if (ready && state === 'idle') warm();
     try {
       const idle = powerMonitor.getSystemIdleTime?.() || 0;
       if (idle > 240) activeSince = Date.now();
@@ -1234,6 +1286,11 @@ function createAssistant(o) {
     off: () => turnOff(),
     enroll: ({ name }) => startEnroll(name),
     'enroll-skip': () => skipEnroll(),
+    // Yozilgan matndagi vaqt: "ertaga soat 9 da bankka borish".
+    guess: ({ text }) => {
+      const g = core.typedReminder(String(text || '').slice(0, 300), new Date(), prayerAt);
+      return g ? { ok: true, at: g.at.toISOString(), repeat: g.repeat, text: g.text } : { ok: true, at: null };
+    },
     add: ({ text, at, repeat }) => {
       const it = reminders.add({ text, at: at || null, repeat, kind: at ? 'remind' : 'todo' });
       return { ok: true, id: it.id };
@@ -1270,12 +1327,18 @@ function createAssistant(o) {
     },
     go: ({ to }) => openMain(to === 'pro' ? '/tariflar' : to === 'signin' ? '/desktop/kirish' : '/'),
     devices: () => tell(ear, 'devices', {}),
+    // «Ovozni sinash»: gapirib ko'radi va eshitilmasa — sababini qaytaradi.
+    'voice-test': async () => {
+      const spoken = await say(P.test, { asked: true, common: true });
+      return { ok: true, spoken, why: voiceErr };
+    },
     set: (patch) => {
       const next = {};
       for (const k of ['dot', 'autostart', 'hotkey', 'brief', 'evening', 'calls', 'battery', 'rest']) if (typeof patch[k] === 'boolean') next[k] = patch[k];
       if (['female', 'male'].includes(patch.voice)) next.voice = patch.voice;
       if (['left', 'right'].includes(patch.side)) next.side = patch.side;
       if (typeof patch.mic === 'string') next.mic = patch.mic.slice(0, 200);
+      if (typeof patch.out === 'string') next.out = patch.out.slice(0, 200);
       if (typeof patch.y === 'number') next.y = Math.max(0.12, Math.min(0.9, patch.y));
       if (/^\d\d:\d\d$/.test(patch.eveningAt || '')) next.eveningAt = patch.eveningAt;
       if (patch.prayer) {
@@ -1295,7 +1358,10 @@ function createAssistant(o) {
       }
       saveCfg(next);
       if (next.side) setView(view);
-      if (next.voice) warm();
+      if (next.voice) {
+        warmAt = 0;
+        warm();
+      }
       if ('mic' in next) tell(ear, 'reopen', { deviceId: next.mic });
       if ('autostart' in next) autostart(cfg.on && next.autostart);
       if ('calls' in next) (next.calls ? calls.start : calls.stop)();
@@ -1325,7 +1391,16 @@ function createAssistant(o) {
   ipcMain.on('ya:msg', (e, type, d) => {
     if (fromOrb(e)) {
       if (type === 'hit' && view === 'talk' && platform !== 'linux') orb.setIgnoreMouseEvents(!d?.on, { forward: true });
-      else if (type === 'played' && speaking?.my === d?.id) speaking.resolve(d.ok !== false);
+      else if (type === 'playing' && speaking?.my === d?.id) {
+        voice = 'on';
+        push();
+      } else if (type === 'played' && speaking?.my === d?.id) {
+        if (d.ok === false && d.why !== 'none') {
+          voiceErr = d.why === 'nodevice' ? 'nodevice' : 'output';
+          log(`ovoz chiqmadi: ${voiceErr} ${String(d.message || '').slice(0, 120)}`);
+        }
+        speaking.resolve(d.ok !== false);
+      }
       else if (type === 'hello') push();
       return;
     }

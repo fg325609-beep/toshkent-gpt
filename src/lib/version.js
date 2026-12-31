@@ -5,11 +5,19 @@
 // oynasida foydalanuvchiga ko'rsatiladi (page.jsx'da localStorage bilan
 // solishtirib, versiya oshgan bo'lsa avtomatik chiqadi).
 // ============================================================
-export const APP_VERSION = '3.4.0';
+export const APP_VERSION = '3.4.1';
 /** Shu versiyada «Nimalar yangilandi?» oynasi o'zi ochilmaydi (roʻyxat Sozlamalarda turadi). */
-export const QUIET_VERSION = '3.4.0';
+export const QUIET_VERSION = '3.4.1';
  
 export const CHANGELOG = [
+  {
+    version: '3.4.1',
+    items: [
+      '🔊 Ovozli yordamchi (ilova 1.4.1): ovozini sinab koʻrish va karnayni tanlash mumkin, ovoz chiqmasa sababini aytadi',
+      '✍️ Unga xohlagan ismingizni, eslatmaga xohlagan narsangizni oʻzingiz yozasiz',
+      '⏰ «Ertaga soat 9 da bankka borish» deb yozsangiz, vaqtini oʻzi tushunadi',
+    ],
+  },
   {
     version: '3.4.0',
     items: [
