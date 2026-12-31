@@ -37,7 +37,9 @@ jobs:
             os: windows-latest
             args: --win nsis --x64
           - name: macOS
-            os: macos-latest
+            # GitHub'da Apple M (arm64) serverlari yetishmayapti: ish 15 daqiqa kutib, boshlanmay bekor bo'ladi
+            # (1.2.0 va 1.3.0 shuning uchun chiqmagan). Intel serverida ikkala Mac fayli ham yig'iladi.
+            os: macos-15-intel
             args: --mac dmg --arm64 --x64
           - name: Linux
             os: ubuntu-latest
@@ -72,6 +74,8 @@ jobs:
   release:
     name: Releases'ga qo'yish
     needs: build
+    # Bitta tizim yig'ilmasa ham qolganlari chiqsin (Windows fayli bo'lishi shart — pastda tekshiriladi).
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -87,6 +91,7 @@ jobs:
           VERSION=$(node -p "require('./desktop/package.json').version")
           TAG="desktop-v$VERSION"
           ls -la out
+          test -f out/ToshkentGPT-Setup.exe || { echo "::error::Windows fayli yig'ilmagan"; exit 1; }
           NOTES="ToshkentGPT kompyuter ilovasi $VERSION. Yuklab olish: https://www.toshkentgpt.uz/yuklab-olish"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" out/* --clobber
