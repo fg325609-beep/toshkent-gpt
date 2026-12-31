@@ -7,6 +7,9 @@
 //  - Ilova yig'ilayotganda (electron-builder beforePack) yuklab olinib, o'rnatish fayli ichiga solinadi;
 //  - biror sabab bilan ichida bo'lmasa — yordamchi birinchi yoqilganda yuklab olinadi.
 // Ikkalasida ham SHA-256 tekshiriladi.
+//
+// O'zbekcha OVOZ (v1.5.0): Ovoz TTS v1 (OvozAI, Apache 2.0, 21 MB) — javoblar internetsiz va limitsiz aytiladi.
+// Uni ishlatadigan dvigatel (onnxruntime-web, MIT) — ikki fayl: ort.mjs va ort.wasm.
 // ============================================================
 
 const fs = require('node:fs');
@@ -23,6 +26,15 @@ const MODEL = {
   sha256: 'ffb77328df64f222a3fac6e368e0baff9dc1258f11b6b5ca5deaa82e5f688e6a',
   file: 'nutq-uz-022.tar.gz',
 };
+
+const VOICE = {
+  id: 'ovoz-1',
+  url: 'https://huggingface.co/ali10x/ovoz-tts-v1/resolve/6db443b3c1984bcdf5a8f026af08c02c19206851/ovoz-tts-v1.onnx',
+  size: 21355811,
+  sha256: '5dda4e4d24a0079c1c0fc4a0800e7ee87bffdfeb1cbb394a75830224f7806574',
+  file: 'ovoz-tts-v1.onnx',
+};
+const ENGINE = { 'ort.mjs': 'ort.wasm.bundle.min.mjs', 'ort.wasm': 'ort-wasm-simd-threaded.wasm' };
 
 /** Papkani .tar.gz qiladi (faqat oddiy fayl va papkalar) — brauzerdagi model o'quvchi shuni kutadi. */
 function packTarGz(dir, root, out) {
@@ -80,10 +92,25 @@ async function prepare(dir, { onProgress, signal, source = MODEL, allowLocalHttp
   return out;
 }
 
-/** O'rnatish fayli bilan kelgan model (bo'lsa). */
-function bundled(resourcesPath) {
-  const f = path.join(resourcesPath || '', 'nutq', MODEL.file);
+/** Ovoz modelini yuklab oladi va tekshiradi (download() tayyor va to'g'ri faylni qayta yuklamaydi). */
+async function prepareVoice(dir, { onProgress, signal, source = VOICE, allowLocalHttp = false } = {}) {
+  const out = path.join(dir, VOICE.file);
+  if (fs.existsSync(out) && fs.statSync(out).size === source.size) return out;
+  await download({ url: source.url, dest: out, size: source.size, sha256: source.sha256, allowLocalHttp, signal, onProgress });
+  return out;
+}
+
+/** Dvigatel fayllarini npm paketidan yig'ish papkasiga ko'chiradi (o'rnatish fayliga 150 MB emas, faqat 15 MB kirsin). */
+function copyEngine(dir) {
+  const from = path.join(path.dirname(require.resolve('onnxruntime-web')));
+  fs.mkdirSync(dir, { recursive: true });
+  for (const [to, name] of Object.entries(ENGINE)) fs.copyFileSync(path.join(from, name), path.join(dir, to));
+}
+
+/** O'rnatish fayli bilan kelgan fayl (bo'lsa): nutq modeli, ovoz modeli yoki dvigatel. */
+function bundled(resourcesPath, name = MODEL.file) {
+  const f = path.join(resourcesPath || '', 'nutq', name);
   return fs.existsSync(f) ? f : null;
 }
 
-module.exports = { MODEL, prepare, bundled, packTarGz };
+module.exports = { MODEL, VOICE, ENGINE, prepare, prepareVoice, copyEngine, bundled, packTarGz };

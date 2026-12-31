@@ -1,7 +1,7 @@
 {
   "name": "toshkentgpt-desktop",
   "productName": "ToshkentGPT",
-  "version": "1.4.2",
+  "version": "1.5.0",
   "description": "ToshkentGPT — kompyuter ilovasi: Chat, Code va kompyuter yordamchisi (har bir amal ruxsat bilan)",
   "main": "main.js",
   "desktopName": "toshkentgpt.desktop",
@@ -15,7 +15,7 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "test": "node test/unit.mjs && node test/v11.mjs && node test/v13.mjs && node test/v14.mjs && node test/v141.mjs",
+    "test": "node test/unit.mjs && node test/v11.mjs && node test/v13.mjs && node test/v14.mjs && node test/v141.mjs && node test/v15.mjs",
     "dist": "electron-builder --publish never",
     "dist:win": "electron-builder --win nsis --x64 --publish never",
     "dist:mac": "electron-builder --mac dmg --arm64 --x64 --publish never",
@@ -26,7 +26,8 @@
   },
   "devDependencies": {
     "electron": "45.5.0",
-    "electron-builder": "26.18.1"
+    "electron-builder": "26.18.1",
+    "onnxruntime-web": "1.31.1"
   },
   "build": {
     "appId": "uz.toshkentgpt.desktop",
@@ -53,7 +54,10 @@
         "from": ".model",
         "to": "nutq",
         "filter": [
-          "*.tar.gz"
+          "*.tar.gz",
+          "*.onnx",
+          "ort.mjs",
+          "ort.wasm"
         ]
       }
     ],

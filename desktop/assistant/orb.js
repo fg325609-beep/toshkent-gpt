@@ -146,10 +146,10 @@ function draw() {
     g.arc(c, c, r * 1.1, T * 2.2, T * 2.2 + 1.7);
     g.stroke();
   }
-  const badge = S?.hint === 'call' ? '☎' : S?.quietUntil && small ? '–' : '';
+  const badge = S?.hint === 'call' ? '☎' : small && S?.focus ? String(S.focus.left > 99 ? '99+' : S.focus.left) : S?.quietUntil && small ? '–' : '';
   if (badge) {
-    const b = r * 0.36;
-    const at = r * 0.74;
+    const b = r * (badge.length > 1 ? 0.42 : 0.36);
+    const at = r * 0.72;
     g.fillStyle = '#0d1312';
     g.strokeStyle = hi;
     g.lineWidth = Math.max(1, w * 0.012);
@@ -158,7 +158,7 @@ function draw() {
     g.fill();
     g.stroke();
     g.fillStyle = '#fff';
-    g.font = `600 ${Math.round(b * 1.25)}px system-ui`;
+    g.font = `600 ${Math.round(b * (badge.length > 2 ? 0.8 : badge.length > 1 ? 1.08 : 1.25))}px system-ui`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText(badge, c + at, c + at + b * 0.06);
@@ -215,9 +215,13 @@ function stopVoice() {
   } catch {}
 }
 /** Bir marta chaladi. Qaytaradi: 'ok' (oxirigacha chalindi) | 'stuck' (qurilma ovozni qabul qilmadi) | 'cut' (to'xtatildi). */
-async function playOnce(bytes, no, fresh, started) {
+async function playOnce(sound, no, fresh, started) {
   const a = await audio(fresh);
-  const buf = await a.decodeAudioData(bytes.slice(0));
+  let buf;
+  if (sound.pcm) {
+    buf = a.createBuffer(1, sound.pcm.length, sound.rate);
+    buf.copyToChannel(sound.pcm, 0);
+  } else buf = await a.decodeAudioData(sound.slice(0));
   if (no !== playNo) return 'cut';
   let peak = 0;
   for (const v of buf.getChannelData(0)) peak = Math.max(peak, Math.abs(v));
@@ -265,32 +269,116 @@ async function playOnce(bytes, no, fresh, started) {
     s.start(a.currentTime + 0.09);
   });
 }
-window.tgOrb.on('play', async ({ id, mp3, out }) => {
-  stopVoice();
-  outId = out || '';
-  const no = playNo;
-  const done = (ok, why = '', message = '') => window.tgOrb.send('played', { id, ok, why, message });
-  const bytes = mp3.buffer.slice(mp3.byteOffset, mp3.byteOffset + mp3.byteLength);
+/** Tovushni chaladi; qurilma qotib qolgan bo'lsa — bir marta yangidan ochib ko'radi. */
+async function playSafe(sound, no, started) {
   let message = '';
   for (const fresh of [false, true]) {
     try {
-      const how = await playOnce(bytes, no, fresh, () => window.tgOrb.send('playing', { id }));
-      if (how !== 'stuck') {
-        restAudio();
-        return done(how === 'ok');
-      }
+      const how = await playOnce(sound, no, fresh, started);
+      if (how !== 'stuck') return { ok: how === 'ok', cut: how === 'cut' };
       message = 'karnay javob bermadi';
     } catch (err) {
       message = String(err?.message || err);
     }
-    if (no !== playNo) return done(false);
+    if (no !== playNo) return { ok: false, cut: true };
   }
   closeAudio();
   const outs = (await navigator.mediaDevices?.enumerateDevices().catch(() => null))?.filter((x) => x.kind === 'audiooutput');
-  done(false, outs && !outs.length ? 'nodevice' : 'output', message);
+  return { ok: false, why: outs && !outs.length ? 'nodevice' : 'output', message };
+}
+
+// ---------------- Ichki ovoz (internetsiz, limitsiz) ----------------
+let voiceBox = null; // Worker
+let voiceState = ''; // '' | 'load' | 'ready' | 'off'
+let voiceReady = Promise.resolve(false);
+let askNo = 0;
+const waiting = new Map();
+function startVoice() {
+  voiceBox?.terminate();
+  waiting.forEach((w) => w.no(new Error('qayta ishga tushdi')));
+  waiting.clear();
+  voiceState = 'load';
+  voiceReady = new Promise((done) => {
+    const end = (ok, message = '') => {
+      if (voiceState === 'off' || (ok && voiceState === 'ready')) return;
+      voiceState = ok ? 'ready' : 'off';
+      window.tgOrb.send('engine', { ok, message });
+      done(ok);
+    };
+    try {
+      voiceBox = new Worker('voice-worker.mjs', { type: 'module' });
+    } catch (err) {
+      return end(false, String(err?.message || err));
+    }
+    voiceBox.onmessage = ({ data }) => {
+      if (data.ready) return end(true);
+      if (data.failed) return end(false, data.failed);
+      const w = waiting.get(data.id);
+      waiting.delete(data.id);
+      if (data.error) w?.no(new Error(data.error));
+      else w?.ok({ pcm: data.pcm, rate: data.rate });
+    };
+    voiceBox.onerror = (e) => {
+      waiting.forEach((w) => w.no(new Error('ovoz dvigateli toʻxtadi')));
+      waiting.clear();
+      voiceState = voiceState === 'ready' ? 'load' : voiceState;
+      end(false, String(e?.message || 'ishchi xatosi'));
+    };
+  });
+}
+/** Bitta gapning tovushi. Dvigatel qotib qolsa ham abadiy kutmaydi. */
+function synth(text, male) {
+  return new Promise((ok, no) => {
+    const id = ++askNo;
+    const t = setTimeout(() => (waiting.delete(id), no(new Error('ovoz juda sekin'))), 25000);
+    waiting.set(id, { ok: (x) => (clearTimeout(t), ok(x)), no: (e) => (clearTimeout(t), no(e)) });
+    voiceBox.postMessage({ id, text, male });
+  });
+}
+window.tgOrb.on('engine', ({ on }) => (on ? startVoice() : (voiceState = 'off')));
+// Keyingi gapni oldindan tayyorlab turadi (o'qib berishda uzilish bo'lmasin).
+window.tgOrb.on('prep', ({ parts, male }) => {
+  if (voiceState === 'ready') for (const text of parts || []) voiceBox.postMessage({ text, male });
+});
+window.tgOrb.on('say', async ({ id, parts, male, out }) => {
+  stopVoice();
+  outId = out || '';
+  const no = playNo;
+  const done = (r) => window.tgOrb.send('played', { id, ok: r.ok === true, why: r.why || '', message: r.message || '' });
+  const up = await Promise.race([voiceReady, pause(9000)]);
+  if (no !== playNo) return done({ ok: false });
+  if (!up || voiceState !== 'ready') return done({ ok: false, why: 'engine', message: 'dvigatel tayyor emas' });
+  let any = false;
+  let bad = '';
+  const get = (i) => (i < parts.length ? synth(parts[i], male).catch((err) => ({ err: String(err?.message || err) })) : null);
+  let next = get(0);
+  for (let i = 0; i < parts.length; i++) {
+    const sound = await next;
+    if (no !== playNo) return done({ ok: false });
+    next = get(i + 1);
+    if (sound.err) {
+      bad = sound.err; // o'qib bo'lmaydigan bo'lak — qolganini aytamiz
+      continue;
+    }
+    const r = await playSafe(sound, no, () => window.tgOrb.send('playing', { id, i }));
+    if (!r.ok) return done(r);
+    any = true;
+  }
+  restAudio();
+  return done(any ? { ok: true } : { ok: false, why: 'engine', message: bad });
+});
+
+// ---------------- Zaxira: serverdan kelgan tayyor ovoz ----------------
+window.tgOrb.on('play', async ({ id, mp3, out }) => {
+  stopVoice();
+  outId = out || '';
+  const no = playNo;
+  const r = await playSafe(mp3.buffer.slice(mp3.byteOffset, mp3.byteOffset + mp3.byteLength), no, () => window.tgOrb.send('playing', { id }));
+  if (r.ok) restAudio();
+  window.tgOrb.send('played', { id, ok: r.ok, why: r.why || '', message: r.message || '' });
 });
 // Kompyuterning o'z ovozi: serverdan ovoz kelmaganda. O'zbekcha bo'lsa — o'shanda, bo'lmasa ruscha yoki turkcha ovoz.
-async function localVoice() {
+async function localVoice(langs) {
   const ss = window.speechSynthesis;
   if (!ss) return null;
   let list = ss.getVoices();
@@ -298,9 +386,9 @@ async function localVoice() {
     await pause(100);
     list = ss.getVoices();
   }
-  for (const l of ['uz', 'ru', 'tr']) {
+  for (const l of langs) {
     const mine = list.filter((v) => v.lang.toLowerCase().startsWith(l) && v.localService !== false);
-    const female = /irina|svetlana|elena|milena|katya|madina|emel|yelda|female|zhenskiy/i;
+    const female = /irina|svetlana|elena|milena|katya|madina|emel|yelda|zira|hazel|susan|jenny|aria|samantha|female|zhenskiy/i;
     const hit = mine.find((v) => female.test(v.name) === (S?.cfg.voice !== 'male')) || mine[0];
     if (hit) return { v: hit, l };
   }
@@ -318,7 +406,7 @@ window.tgOrb.on('local', async ({ id, texts }) => {
     window.tgOrb.send('played', { id, ok, why: 'none' });
   };
   try {
-    const pickd = await localVoice();
+    const pickd = await localVoice(Object.keys(texts).filter((l) => texts[l]));
     if (!pickd || no !== playNo) return done(false);
     const u = new SpeechSynthesisUtterance(texts[pickd.l]);
     u.voice = pickd.v;
@@ -417,6 +505,7 @@ function headLine() {
   if (off) return ['Oʻchirilgan'];
   if (S.loadPct !== null) return [`Tayyorlanyapti, ${S.loadPct}%`];
   if (S.state === 'loading') return ['Tayyorlanyapti…'];
+  if (S.focus) return [`Fokus rejimi, ${S.focus.left} daqiqa qoldi`];
   if (S.quietUntil) return [`Jim rejim, ${when(S.quietUntil).split(' ').pop()} gacha`];
   if (S.state === 'listen') return ['Eshityapman…'];
   if (S.state === 'speak') return [{ wait: 'Javob tayyor, ovozi kelyapti…', on: 'Gapiryapman…' }[S.voice] || WHY[S.voiceErr] || 'Yozib javob berdim', Boolean(S.voice === 'off' && WHY[S.voiceErr])];
@@ -669,7 +758,7 @@ function viewSet() {
     row('Ismi', c.name, el('button.btn', { type: 'button', text: 'Oʻzgartirish', onclick: () => (Object.assign(wiz, { name: null, first: false, err: '' }), (setup = 'name'), renderPanel(), $('w-name').select()) })),
     row('Ovozi', '', pickOne('s-voice', [['female', 'Ayol'], ['male', 'Erkak']], c.voice, (v) => set({ voice: v }))),
     row('Ovozni sinash', '', el('button.btn', { type: 'button', id: 's-test', text: test === 'run' ? 'Gapiryapti…' : 'Eshitib koʻrish', disabled: test === 'run' || !S.ready, onclick: tryVoice })),
-    test && test !== 'run' ? el(test.spoken ? 'p.note.res' : 'p.note.res.bad', { role: 'status', text: test.spoken ? `${test.why ? 'Hozir kompyuterning oddiy ovozida gapirdim, tabiiy ovoz hozircha kelmadi.' : 'Hozir gapirdim.'} ${FIX['']}` : `${WHY[test.why] || 'Ovoz chiqmadi'}. ${FIX[test.why] || FIX.server}` }) : null,
+    test && test !== 'run' ? el(test.spoken ? 'p.note.res' : 'p.note.res.bad', { role: 'status', text: test.spoken ? `${test.why ? 'Hozir kompyuterning oddiy ovozida gapirdim, asosiy ovoz ishlamadi.' : 'Hozir gapirdim.'} ${FIX['']}` : `${WHY[test.why] || 'Ovoz chiqmadi'}. ${FIX[test.why] || FIX.server}` }) : null,
     outs.length > 1 || c.out ? row('Karnay', '', pickOne('s-out', [['', 'Standart'], ...outs.filter((m) => m.id !== 'default').map((m) => [m.id, m.label.slice(0, 40)])], outs.some((m) => m.id === c.out) ? c.out : '', (v) => set({ out: v }).then(tryVoice))) : null,
     el('h2', { text: 'Oʻzi eslatadi' }),
     row('Namoz vaqtlari', '', sw('s-pr', p.on, (v) => set({ prayer: { on: v } }), 'Namoz vaqtlari')),
@@ -677,8 +766,11 @@ function viewSet() {
     p.on ? row('Oldindan aytish', '', pickOne('s-bef', [[0, 'Aytmasin'], [5, '5 daqiqa'], [10, '10 daqiqa'], [15, '15 daqiqa'], [30, '30 daqiqa']], p.before, (v) => set({ prayer: { before: Number(v) } }))) : null,
     p.on ? row('Masjidingizga moslash', 'Hisoblangan vaqtdan farqi', pickOne('s-shift', [-10, -5, -3, -2, -1, 0, 1, 2, 3, 5, 10].map((n) => [n, n ? `${n > 0 ? '+' : '−'}${Math.abs(n)} daqiqa` : 'Farqsiz']), p.shift, (v) => set({ prayer: { shift: Number(v) } }))) : null,
     row('Ertalabki reja', 'Kompyuter kunda birinchi ochilganda', sw('s-brief', c.brief, (v) => set({ brief: v }), 'Ertalabki reja')),
-    row('Kechki hisobot', 'Bugun qilingan ishlar', el('div.pair', {}, [c.evening ? pickOne('s-ev', ['18:00', '19:00', '20:00', '21:00', '22:00', '23:00'].map((x) => [x, x]), c.eveningAt, (v) => set({ eveningAt: v }), 'Kechki hisobot vaqti') : null, sw('s-eve', c.evening, (v) => set({ evening: v }), 'Kechki hisobot')])),
+    row('Kun yakuni', 'Qilingan ishlar, kelgan xabarlar va ertangi reja', el('div.pair', {}, [c.evening ? pickOne('s-ev', ['18:00', '19:00', '20:00', '21:00', '22:00', '23:00'].map((x) => [x, x]), c.eveningAt, (v) => set({ eveningAt: v }), 'Kun yakuni vaqti') : null, sw('s-eve', c.evening, (v) => set({ evening: v }), 'Kun yakuni')])),
     S.platform === 'win32' ? row('Telefonga qoʻngʻiroq', S.callsAvailable ? 'Telefon Windows’dagi «Telefon bilan aloqa» ilovasiga ulangan boʻlsa' : 'Bu kompyuterda topilmadi', sw('s-call', c.calls, (v) => set({ calls: v }), 'Telefonga qoʻngʻiroq')) : null,
+    S.platform === 'win32' ? row('Kelgan xabarlar', S.messagesAvailable ? 'Kimdan kelganini aytadi, matnini soʻrasangiz oʻqiydi: Telegram, WhatsApp, SMS' : 'Bu kompyuterda topilmadi', sw('s-msg', c.messages, (v) => set({ messages: v }), 'Kelgan xabarlar')) : null,
+    S.platform === 'win32' && c.messages ? el('p.note.tip', { text: 'Telegram uchun: Telegram → Settings → Notifications and Sounds → «Use Windows notifications» yoqilgan boʻlsin. SMS uchun telefon «Telefon bilan aloqa» ilovasiga ulangan boʻlsin.' }) : null,
+    row('Fokus rejimi', S.focus ? `${S.focus.left} daqiqa qoldi, xabar va eslatmalar yigʻilyapti` : 'Shu payt xabar va eslatmalarni aytmaydi', S.focus ? el('button.btn', { type: 'button', id: 's-focus-off', text: 'Tugatish', onclick: () => ask('focus', { minutes: 0 }) }) : pickOne('s-focus', [[0, 'Oʻchiq'], [25, '25 daqiqa'], [45, '45 daqiqa'], [60, '1 soat'], [90, '1,5 soat'], [120, '2 soat']], 0, (v) => Number(v) && (document.activeElement?.blur(), ask('focus', { minutes: Number(v) })), 'Fokus rejimi')),
     row('Batareya kam qolsa', '', sw('s-bat', c.battery, (v) => set({ battery: v }), 'Batareya')),
     row('Dam olish', 'Har 50 daqiqalik ishdan keyin', sw('s-rest', c.rest, (v) => set({ rest: v }), 'Dam olish')),
     row('Tunda jim', `${c.quiet.from} dan ${c.quiet.to} gacha faqat oʻzingiz qoʻygan eslatmalar`, sw('s-quiet', c.quiet.on, (v) => set({ quiet: { on: v } }), 'Tunda jim')),
@@ -690,7 +782,7 @@ function viewSet() {
     row('Tugma bilan chaqirish', 'Ctrl + Alt + Probel', sw('s-key', c.hotkey, (v) => set({ hotkey: v }), 'Tugma bilan chaqirish')),
     row('Kompyuter yonganda ishga tushsin', '', sw('s-auto', c.autostart, (v) => set({ autostart: v }), 'Kompyuter yonganda ishga tushsin')),
     el('h2', { text: 'Maxfiylik' }),
-    el('p.note', { text: 'Ismini yoki unga juda oʻxshash soʻzni aytmaguningizcha gaplar shu kompyuterdan chiqmaydi va saqlanmaydi. Ismidan keyingi gap va eslatmalar matni tushunish uchun ToshkentGPT serveriga yuborilishi mumkin, ovozingiz saqlanmaydi.' }),
+    el('p.note', { text: 'Ismini yoki unga juda oʻxshash soʻzni aytmaguningizcha gaplar shu kompyuterdan chiqmaydi va saqlanmaydi. Ismidan keyingi gap va eslatmalar matni tushunish uchun ToshkentGPT serveriga yuborilishi mumkin, ovozingiz saqlanmaydi. Kelgan xabarlar va ekrandagi matn faqat shu kompyuterda ovozga aylanadi, hech qayerga yuborilmaydi. Javob yuborishni buyursangiz, suhbat oynasini AI agent ochib yozadi.' }),
     el('button.btn.wide.last', { type: 'button', text: 'Yordamchini oʻchirish', onclick: () => ask('off') }),
   ].filter(Boolean);
 }
@@ -793,7 +885,7 @@ window.tgOrb.on('enrolled', () => {
 // ---------------- Gap pufagi ----------------
 function renderTalk() {
   const who = { listen: 'Eshityapman', think: 'Oʻylayapman', work: 'Ishlayapman', speak: S.cfg.name }[S.state] || '';
-  $('who').textContent = S.hint === 'call' ? 'Telefon' : who;
+  $('who').textContent = S.hint === 'call' ? 'Telefon' : S.hint === 'read' && S.state === 'speak' ? 'Oʻqiyapman' : who;
   $('why').textContent = S.state === 'speak' && S.voice === 'off' ? WHY[S.voiceErr] || '' : '';
   $('say').textContent = S.state === 'listen' && /^Eshityapman/.test(S.caption) ? '' : S.caption || '';
   const b = (t, fn, main) => el(main ? 'button.btn.main' : 'button.btn', { type: 'button', text: t, onclick: fn });
@@ -802,6 +894,8 @@ function renderTalk() {
     confirm: [b('Ha', () => ask('answer', { ok: true }), true), b('Yoʻq', () => ask('answer', { ok: false }))],
     pro: [b('Tariflarni koʻrish', () => ask('go', { to: 'pro' }), true)],
     signin: [b('Hisobga kirish', () => ask('go', { to: 'signin' }), true)],
+    msg: [b('Oʻqib ber', () => ask('read-msg'), true)],
+    read: [b('Toʻxtatish', () => ask('read-stop'))],
     task: [b('Toʻxtatish', () => ask('stop')), b('Koʻrish', () => ask('show'))],
     show: [b('Batafsil', () => ask('show'))],
   }[S.hint];
@@ -816,8 +910,6 @@ function render() {
   document.body.dataset.setup = (S.view === 'panel' && setup) || '';
   $('talk').hidden = S.view !== 'talk';
   $('panel').hidden = S.view !== 'panel';
-  const px = S.view === 'dot' ? 104 : S.view === 'panel' && setup !== 'teach' ? 152 : 300;
-  if (cv.width !== px) cv.width = cv.height = px;
   if (S.view === 'talk') {
     const k = [S.state, S.hint, S.caption, S.voice, S.voiceErr].join('|');
     if (k !== lastTalk) renderTalk();

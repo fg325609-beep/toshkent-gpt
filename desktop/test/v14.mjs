@@ -156,10 +156,11 @@ function rig({ net = true, account = { signedIn: true, pro: true, name: 'Shuhrat
   const handlers = {};
   ipc.handle = (ch, fn) => (handlers[ch] = fn);
   const wins = [];
+  const says = [];
   class Win extends EventEmitter {
     constructor() {
       super();
-      this.webContents = Object.assign(new EventEmitter(), { sent: [], setWindowOpenHandler() {}, send: (c, d) => { this.webContents.sent.push([c, d]); if (c === 'ya:play') setImmediate(() => ipc.emit('ya:msg', { sender: this.webContents }, 'played', { id: d.id, ok: true })); } });
+      this.webContents = Object.assign(new EventEmitter(), { sent: [], setWindowOpenHandler() {}, send: (c, d) => { this.webContents.sent.push([c, d]); const back = (type, x) => setImmediate(() => ipc.emit('ya:msg', { sender: this.webContents }, type, x)); if (c === 'ya:engine') back('engine', { ok: d.on }); if (c === 'ya:say') { says.push(d.parts.join(' ')); back('played', { id: d.id, ok: true }); } } });
       wins.push(this);
     }
     loadURL(u) { this.url = u; }
@@ -169,7 +170,6 @@ function rig({ net = true, account = { signedIn: true, pro: true, name: 'Shuhrat
   for (const m of ['setAlwaysOnTop', 'setVisibleOnAllWorkspaces', 'setBounds', 'setFocusable', 'setIgnoreMouseEvents', 'showInactive', 'show', 'hide', 'focus', 'destroy']) Win.prototype[m] = () => {};
   const asked = [];
   const opened = [];
-  const says = [];
   const a = createAssistant({
     platform: 'win32', isTest: true, testRecord: (x) => opened.push(x), dataDir, site: 'http://x', resourcesPath: tmp, callsFile: path.join(tmp, 'yoq.db'), ipcMain: ipc, BrowserWindow: Win, app: { isPackaged: false, getPath: () => tmp }, net: { isOnline: () => net },
     globalShortcut: { register() {}, unregister() {} }, powerMonitor: new EventEmitter(), desktopCapturer: {}, shell: { openExternal: async (u) => opened.push(u), openPath: async () => '' },
@@ -186,7 +186,8 @@ function rig({ net = true, account = { signedIn: true, pro: true, name: 'Shuhrat
 const settle = (ms = 60) => new Promise((r) => setTimeout(r, ms));
 // Model tayyor deb ko'rsatamiz (haqiqiysi 50 MB).
 fs.mkdirSync(path.join(tmp, 'nutq'), { recursive: true });
-fs.writeFileSync(path.join(tmp, 'nutq', require('../agent/speech-model.js').MODEL.file), 'x');
+const { MODEL, VOICE, ENGINE } = require('../agent/speech-model.js');
+for (const f of [MODEL.file, VOICE.file, ...Object.keys(ENGINE)]) fs.writeFileSync(path.join(tmp, 'nutq', f), 'x');
 async function up(o) {
   const r = rig(o);
   r.a.init();
@@ -261,7 +262,7 @@ for (const [name, o, line, hint] of [
   await settle();
   r.hear("toshkent jiddiy o'zbekiston poytaxti qayer");
   await settle();
-  eq('internetsiz', [r.opened.length, r.asked.length, /Internet yoʻq/.test(r.a.snapshot().caption)], [1, 0, true]);
+  eq('internetsiz', [r.opened.length, r.asked.length, r.says.some((x) => /Internet yoʻq/.test(x))], [1, 0, true]);
   r.a.shutdown();
 }
 
@@ -284,7 +285,7 @@ for (const [name, o, line, hint] of [
   const orb = r.wins.find((w) => /orb/.test(w.url)).webContents;
   const look = () => {
     const c = r.a.snapshot();
-    if (c.state === 'speak' && heard.at(-1)?.[1] !== c.caption) heard.push([new Date().toTimeString().slice(0, 5), c.caption]);
+    if (['speak', 'listen'].includes(c.state) && c.caption && heard.at(-1)?.[1] !== c.caption) heard.push([new Date().toTimeString().slice(0, 5), c.caption]);
   };
   const run = async (min) => {
     for (let i = 0; i < min; i++) {
@@ -297,12 +298,12 @@ for (const [name, o, line, hint] of [
   };
   await run(14);
   eq('peshin: 10 daqiqa oldin va vaqtida', heard, [['12:16', 'Peshin namoziga 10 daqiqa qoldi.'], ['12:26', 'Peshin namozi vaqti kirdi.']]);
-  t('ovoz chiqdi', orb.sent.filter((x) => x[0] === 'ya:play').length >= 2);
+  t('ovoz chiqdi', orb.sent.filter((x) => x[0] === 'ya:say').length >= 2);
   heard.length = 0;
   r.a._test.reminders.addLog('Hisobot topshirildi', 'odam');
   await run(60 * 8 + 40);
   eq('kun boʻyi', heard.map((x) => x[0]), ['15:12', '15:22', '16:57', '17:07', '18:19', '18:29', '21:00']);
-  t('kechki hisobot', /1 ta ish qildingiz: Hisobot topshirildi/.test(heard.at(-1)?.[1]));
+  t('kun yakuni', /ish qildingiz: Hisobot topshirildi\. .*Ertangi rejani tuzamizmi/.test(r.says.at(-1)), r.says.at(-1));
   heard.length = 0;
   await run(60 * 9 + 30); // tun: 23:00–06:00 jim; bomdod 06:23
   eq('ertasi bomdod', heard.map((x) => x[0]), ['06:13', '06:23']);

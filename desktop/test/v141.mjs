@@ -1,4 +1,4 @@
-// v1.4.1: ovoz chiqmasa — sababi aytiladi, zaxira ovoz, sekin tayyorlash, qo'lda yozilgan vaqt, kirillcha.
+// v1.4.1 (1.5.0 da — ichki ovoz ishlamagan holat uchun): ovoz chiqmasa — sababi aytiladi, zaxira ovoz, sekin tayyorlash, qo'lda yozilgan vaqt, kirillcha.
 import { createRequire } from 'node:module';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
@@ -47,7 +47,7 @@ eq('inglizcha ovoz oʻqimaydi', core.forLocalVoice('Salom', 'en-US'), null);
 for (const p of Object.values(PHRASES).flat()) t(`kirillcha toza: ${p}`, !/[a-z0-9'ʻʼ]/i.test(core.forLocalVoice(p, 'ru')));
 
 // ---------- Soxta oynalar ----------
-function rig({ net = true, say = () => ({ audio: Buffer.alloc(600, 1).toString('base64') }), played = { ok: true }, local = false, cfg = {}, warmGap = 1 } = {}) {
+function rig({ net = true, say = () => ({ audio: Buffer.alloc(600, 1).toString('base64') }), played = { ok: true }, local = false, cfg = {} } = {}) {
   const dataDir = fs.mkdtempSync(path.join(tmp, 'y-'));
   fs.writeFileSync(path.join(dataDir, 'yordamchi.json'), JSON.stringify({ on: true, invited: true, brief: false, evening: false, ...cfg }));
   const ipc = new EventEmitter();
@@ -63,6 +63,8 @@ function rig({ net = true, say = () => ({ audio: Buffer.alloc(600, 1).toString('
         wc.sent.push([c, d]);
         if (c === 'ya:state') states.push([d.state, d.voice, d.voiceErr]);
         const back = (type, x) => setTimeout(() => ipc.emit('ya:msg', { sender: wc }, type, { id: d.id, ...x }), 25);
+        if (c === 'ya:engine') setTimeout(() => ipc.emit('ya:msg', { sender: wc }, 'engine', { ok: false, message: 'sinov' }), 5);
+        if (c === 'ya:say') back('played', { ok: false, why: 'engine', message: 'sinov' });
         if (c === 'ya:play') {
           if (played.ok) back('playing', {});
           setTimeout(() => back('played', played), 40);
@@ -81,7 +83,7 @@ function rig({ net = true, say = () => ({ audio: Buffer.alloc(600, 1).toString('
   }
   for (const m of ['setAlwaysOnTop', 'setVisibleOnAllWorkspaces', 'setBounds', 'setFocusable', 'setIgnoreMouseEvents', 'showInactive', 'show', 'hide', 'focus', 'destroy']) Win.prototype[m] = () => {};
   const a = createAssistant({
-    platform: 'win32', isTest: true, testRecord() {}, warmGap, dataDir, site: 'http://x', resourcesPath: tmp, callsFile: path.join(tmp, 'yoq.db'), ipcMain: ipc, BrowserWindow: Win, app: { isPackaged: false, getPath: () => tmp }, net: { isOnline: () => (typeof net === 'function' ? net() : net) },
+    platform: 'win32', isTest: true, testRecord() {}, dataDir, site: 'http://x', resourcesPath: tmp, callsFile: path.join(tmp, 'yoq.db'), ipcMain: ipc, BrowserWindow: Win, app: { isPackaged: false, getPath: () => tmp }, net: { isOnline: () => (typeof net === 'function' ? net() : net) },
     globalShortcut: { register() {}, unregister() {} }, powerMonitor: new EventEmitter(), desktopCapturer: {}, shell: { openExternal: async () => {}, openPath: async () => '' },
     screen: Object.assign(new EventEmitter(), { getPrimaryDisplay: () => ({ workArea: { x: 0, y: 0, width: 1366, height: 728 } }) }), createWorker: () => new Win(), showWorker() {}, openMain() {},
     session: { defaultSession: { fetch: async (u, o) => {
@@ -106,7 +108,8 @@ async function until(f, ms = 4000) {
   return false;
 }
 fs.mkdirSync(path.join(tmp, 'nutq'), { recursive: true });
-fs.writeFileSync(path.join(tmp, 'nutq', require('../agent/speech-model.js').MODEL.file), 'x');
+const { MODEL, VOICE, ENGINE } = require('../agent/speech-model.js');
+for (const f of [MODEL.file, VOICE.file, ...Object.keys(ENGINE)]) fs.writeFileSync(path.join(tmp, 'nutq', f), 'x');
 async function up(o) {
   const r = rig(o);
   r.a.init();
@@ -165,20 +168,11 @@ for (const [name, o, why] of [
   eq('internetsiz ham ovozli', (await r.ask('voice-test', {})).spoken, true);
   r.a.shutdown();
 }
-// Oldindan tayyorlash: navbat kutadi, xatodan keyin to'xtaydi, hammasini tayyorlaydi.
-{
-  let n = 0;
-  const r = await up({ say: () => (++n % 3 ? { later: true } : { audio: Buffer.alloc(600, 1).toString('base64') }) });
-  const files = () => fs.readdirSync(path.join(r.dataDir, 'ovoz')).length;
-  const all = Object.values(PHRASES).flat().length + 10;
-  t('hammasi tayyor boʻldi', await until(() => fs.existsSync(path.join(r.dataDir, 'ovoz')) && files() === all, 30000), `${files()}/${all}`);
-  t('oldindan deb belgilangan', r.says.every((x) => x.ahead === true && x.private === false));
-  r.a.shutdown();
-}
+// Ichki ovoz ishlamasa ham serverni qayta-qayta bezovta qilmaydi.
 {
   const r = await up({ say: () => ({ status: 503, why: 'busy' }) });
-  await settle(2200);
-  eq('chegarada qayta-qayta soʻramaydi', r.says.length, 1);
+  await settle(1500);
+  eq('soʻralmasa serverga bormaydi', r.says.length, 0);
   r.a.shutdown();
 }
 // Yozib qo'shish.

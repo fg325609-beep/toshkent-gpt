@@ -558,6 +558,7 @@ function updateTray(s) {
         { label: `${s.cfg.name}: gapirish`, click: () => assistant.wake() },
         { label: 'Eslatmalar', click: () => assistant.openPanel('list') },
         { label: 'Yordamchini sozlash', click: () => assistant.openPanel('set') },
+        s.focus ? { label: `Fokusni tugatish (${s.focus.left} daqiqa qoldi)`, click: () => assistant.endFocus() } : { label: 'Bir soat fokus: xalaqit qilmasin', click: () => assistant.startFocus(60) },
         s.quietUntil ? { label: 'Jim rejimni tugatish', click: () => assistant.toggleQuiet(0) } : { label: 'Bir soat jim tursin', click: () => assistant.toggleQuiet(60) },
         { type: 'separator' },
         { label: 'ToshkentGPT oynasi', click: () => showMain() },
@@ -571,7 +572,7 @@ function setupAssistant() {
   assistant = createAssistant({
     app, BrowserWindow, screen, session, net, ipcMain, globalShortcut, powerMonitor, desktopCapturer, shell: osShell, dataDir: app.getPath('userData'), site: SITE,
     systemPreferences, icon: path.join(__dirname, 'assets', 'icon.png'), resourcesPath: app.isPackaged ? process.resourcesPath : path.join(__dirname, '.model-dev'), isTest: IS_TEST, testRecord,
-    callsFile: IS_DEV ? process.env.TG_DESKTOP_CALLS_DB : undefined,
+    clipboard, callsFile: IS_DEV ? process.env.TG_DESKTOP_CALLS_DB : undefined,
     openMain: (p) => showMain(p),
     createWorker,
     showWorker: (w) => {

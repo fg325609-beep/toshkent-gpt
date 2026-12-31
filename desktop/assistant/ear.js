@@ -31,6 +31,7 @@ let batch = [];
 let segId = 0;
 let endMs = 650;
 let deadline = 0;
+let words = null; // hozir kutilayotgan qisqa javoblar («ha», «yoʻq», «oʻqi» …)
 
 const db = (f) => {
   let s = 0;
@@ -65,6 +66,33 @@ function wavOf(frames) {
 function makeRec(s) {
   const r = new model.KaldiRecognizer(RATE);
   s.rec = r;
+  s.pick = '';
+  s.pickDone = true;
+  if (words?.length) {
+    // Bir bo'g'inli javobni erkin model adashtiradi («ha» → «ra», «oʻqi» → «oʻgʻri»). Shuning uchun yonida faqat
+    // kutilayotgan so'zlarni biladigan ikkinchi eshituvchi ishlaydi; boshqa gap unda [unk] bo'lib chiqadi.
+    try {
+      const q = new model.KaldiRecognizer(RATE, JSON.stringify([...words, '[unk]']));
+      s.rec2 = q;
+      s.pickDone = false;
+      s.got2 = 0;
+      const heard = [];
+      const on2 = (final, m) => {
+        s.got2++;
+        if (final && m.result?.text) heard.push(m.result.text);
+        if (s.closing && s.got2 >= s.sent) {
+          s.pick = heard.join(' ').trim();
+          s.pickDone = true;
+          if (s.done) deliver(s);
+        }
+      };
+      q.on('partialresult', (m) => on2(false, m));
+      q.on('result', (m) => on2(true, m));
+    } catch {
+      s.rec2 = null;
+      s.pickDone = true;
+    }
+  }
   s.sent = 0;
   s.got = 0;
   const onAny = (final, m) => {
@@ -72,7 +100,11 @@ function makeRec(s) {
     const t = (final ? m.result?.text : m.result?.partial) || '';
     if (final && t) s.text.push(t);
     if (s.closing) {
-      if (s.got >= s.sent) deliver(s);
+      if (s.got >= s.sent) {
+        s.done = true;
+        if (s.pickDone) deliver(s);
+        else s.timer2 = setTimeout(() => deliver(s), 1200); // ikkinchisi kechiksa — kutib qolmaymiz
+      }
       return;
     }
     if (!s.skipped && t) send('partial', { id: s.id, mode, text: final ? s.text.join(' ') : [...s.text, t].join(' ') });
@@ -87,6 +119,7 @@ function flush(s) {
   batch.forEach((f, i) => out.set(f, i * FRAME));
   batch = [];
   s.sent++;
+  s.rec2?.acceptWaveformFloat(out.slice(), RATE);
   s.rec.acceptWaveformFloat(out, RATE);
 }
 
@@ -96,8 +129,9 @@ function drop(s) {
   batch = [];
   try {
     s.rec?.remove();
+    s.rec2?.remove();
   } catch {}
-  s.rec = null;
+  s.rec = s.rec2 = null;
 }
 
 function begin() {
@@ -118,20 +152,24 @@ function finish() {
   flush(s);
   s.mode = mode;
   s.closing = true;
+  deadline = 0; // gap eshitildi, qarorni uning matni beradi: «jimlik» xabari undan oʻzib ketmasin
   s.sent++;
   s.rec.retrieveFinalResult();
+  s.rec2?.retrieveFinalResult();
   s.timer = setTimeout(() => deliver(s), 9000); // model javob bermay qolsa — kutib qolmaymiz
 }
 
 function deliver(s) {
   if (!s.rec) return;
   clearTimeout(s.timer);
+  clearTimeout(s.timer2);
   s.rec.remove();
-  s.rec = null;
+  s.rec2?.remove();
+  s.rec = s.rec2 = null;
   const full = s.text.join(' ').replace(/\s+/g, ' ').trim();
   // Oxiridagi jimlikni qirqamiz — serverga kichikroq fayl ketsin.
   const cut = s.frames.slice(0, Math.max(20, s.frames.length - Math.max(0, s.silent - 8)));
-  send('utterance', { id: s.id, mode: s.mode, text: full, ms: s.frames.length * 30, wav: wavOf(cut) });
+  send('utterance', { id: s.id, mode: s.mode, text: full, pick: s.pick, ms: s.frames.length * 30, wav: wavOf(cut) });
 }
 
 function onFrame(f) {
@@ -253,6 +291,7 @@ window.tgOrb.on('mode', (m) => {
   mode = m.mode;
   endMs = m.endMs || (mode === 'idle' ? 650 : mode === 'enroll' ? 750 : 1000);
   deadline = m.waitMs ? Date.now() + m.waitMs : 0;
+  words = Array.isArray(m.words) ? m.words : null;
   if (mode === 'off' || (was !== mode && !m.keep)) {
     if (seg && !seg.skipped) drop(seg);
     seg = null;

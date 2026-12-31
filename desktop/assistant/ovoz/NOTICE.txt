@@ -1,0 +1,8 @@
+Ovoz TTS v1 — o'zbekcha ovoz modeli (OvozAI, https://ovozai.uz)
+Manba: https://huggingface.co/ali10x/ovoz-tts-v1  (6db443b3c1984bcdf5a8f026af08c02c19206851)
+Litsenziya: Apache License 2.0 — shu papkadagi LICENSE fayli.
+
+uz-frontend.mjs — o'sha manbadan, o'zgartirilmagan nusxa.
+ovoz-tts-v1.onnx — o'zgartirilmagan; o'rnatish faylini yig'ishda yuklab olinadi va SHA-256 bilan tekshiriladi.
+
+ONNX Runtime Web 1.31.1 (Microsoft) — MIT litsenziyasi, https://github.com/microsoft/onnxruntime

@@ -164,6 +164,9 @@ const TENS = { "o'n": 10, on: 10, yigirma: 20, "o'ttiz": 30, ottiz: 30, qirq: 40
 // "beshda", "beshta", "beshlarda", "beshga", "beshinchi", "uchta" …
 const NUM_SUFFIX = /(?:larda|lardan|larga|inchisida|inchisi|inchi|nchi|tadan|dan|da|ta|ga|gacha|ni|lar)$/;
 
+/** Kichik nutq modeli notanish so'zning qo'shimchasini ajratib yozadi: «fokus ni», «xabarlari m ni» → «fokusni», «xabarlarimni». */
+const glue = (text) => String(text || '').replace(/(\p{L}{2,}) (?:(m|ng) )?(ni|ning|ga|dan)(?=\s|$)/gu, (_, w, m, s) => `${w}${m || ''}${s}`);
+
 function wordNum(w) {
   if (/^\d+$/.test(w)) return Number(w);
   if (w in ONES) return ONES[w];
@@ -548,8 +551,10 @@ function typedReminder(text, now = new Date(), prayer = null) {
 }
 
 // ---------------- Buyruqlar ----------------
-const YES = /^(?:ha+|xa+|albatta|mayli|ho'p|xo'p|xop|hop|bo'ladi|yubor\w*|to'g'ri|roziman|ruxsat|qil|bajar|ok|okey)\b/;
-const NO = /^(?:yo'q|yoq|kerak emas|kerakmas|bekor\w*|to'xta\w*|qilma|yuborma|rad\w*|keyinroq)\b/;
+const YES = /^(?:ha+|xa+|albatta|mayli|ho'p|xo'p|xop|hop|bo'ladi|yubor\w*|to'g'ri|roziman|ruxsat|qil|bajar|bo'pti|xo'sh|yoz|yozing|yozaver\w*|tuzamiz|tuzaylik|ok|okey)\b/;
+const NO = /^(?:yo'q|yoq|kerak emas|kerakmas|bekor\w*|to'xta\w*|qilma|yuborma|yozma\w*|rad\w*|keyinroq|shart emas)\b/;
+// «Ha» bilan boshlansa ham ichida inkor bo'lsa — rozilik emas: «mayli, yuborma», «ertaga kerak emas».
+const DENY = /\b(?:yo'q|kerak emas|kerakmas|shart emas|(?:yubor|yoz|qil|bajar|o'chir|jo'nat|tuz|ayt)ma(?:ng|gin|ngiz|sin|y|ymiz|ylik)?)(?=\s|$)/;
 const STOP = /^(?:to'xta\w*|bas|bo'ldi|bo'lди|bekor qil\w*|jim|yetadi|kerakmas|kerak emas)(?: (?:bo'ldi|to'xta\w*|rahmat|qil\w*|endi))*$/;
 
 // Saytlar: nomi (va model eshitadigan shakllari) → manzil.
@@ -578,6 +583,47 @@ function findSite(q) {
   return null;
 }
 
+const SPAN_W = { bir: 1, bitta: 1, ikki: 2, uch: 3, "to'rt": 4, besh: 5, olti: 6, yetti: 7, sakkiz: 8, "o'n": 10, "o'n besh": 15, yigirma: 20, 'yigirma besh': 25, "o'ttiz": 30, qirq: 40, 'qirq besh': 45, ellik: 50, oltmish: 60, "to'qson": 90 };
+/** "bir yarim soat", "40 daqiqa", "yarim soatga" → daqiqalar soni (topilmasa — 0). */
+function spanMinutes(input) {
+  const t = norm(input);
+  const n = (w) => (/^\d+$/.test(w) ? Number(w) : SPAN_W[w] || 0);
+  const num = `\\d{1,3}|${Object.keys(SPAN_W).sort((a, b) => b.length - a.length).join('|')}`;
+  let min = 0;
+  const h = t.match(new RegExp(`(?:^|\\s)(${num})?\\s*(yarim)?\\s*soat`));
+  if (h && (h[1] || h[2])) min += (h[1] ? n(h[1]) * 60 : 0) + (h[2] ? 30 : 0);
+  const m = t.match(new RegExp(`(?:^|\\s)(${num})\\s*(?:daqiqa|minut)`));
+  if (m) min += n(m[1]);
+  if (!min && /(?:^|\s)soat(?:ga|cha)?(?:\s|$)/.test(t) && !h?.[1]) min = 0;
+  return min > 0 ? Math.max(5, Math.min(600, min)) : 0;
+}
+/** 90 → "bir yarim soat" */
+function sayMinutes(min) {
+  const h = Math.floor(min / 60);
+  const m = Math.round(min % 60);
+  if (!h) return m === 30 ? 'yarim soat' : `${m} daqiqa`;
+  const hh = h === 1 ? 'bir' : `${h}`;
+  return m === 0 ? `${hh} soat` : m === 30 ? `${hh} yarim soat` : `${hh} soat ${m} daqiqa`;
+}
+
+/** Ertangi reja uchun aytilgan gap: "soat o'nda bankka" → ertaga 10:00. Vaqti aytilmasa — at: null. */
+function planItem(text, now = new Date(), prayer = null) {
+  const src = String(text || '').replace(/\s+/g, ' ').trim();
+  const far = /\b(?:indin\w*|dushanba|seshanba|chorshanba|payshanba|juma|shanba|yakshanba|yanvar|fevral|mart|aprel|may|iyun|iyul|avgust|sentabr|oktabr|noyabr|dekabr|har)\b/.test(norm(src));
+  if (far) {
+    const g = typedReminder(src, now, prayer);
+    if (g) return g;
+  }
+  const base = new Date(now);
+  base.setDate(base.getDate() + 1);
+  base.setHours(5, 0, 0, 0);
+  const body = src.replace(/^(?:va |keyin |yana )+/i, '').replace(/\b(?:ertaga|эртага)\b\s*/gi, '').trim();
+  const g = /\b(?:soat|\d{1,2}[:.]\d\d|\d{1,2} ?da|namoz\w*|bomdod\w*|peshin\w*|asr\w*|shom\w*|xufton\w*|ertalab|kechqurun|tushda|tushdan)\b/.test(norm(body)) ? typedReminder(body, base, prayer) : null;
+  const clean = reminderText(norm(body));
+  const out = g ? g.text : body && norm(clean) === norm(body) ? body : clean.replace(/([og])'/gi, '$1ʻ');
+  return { at: g ? g.at : null, repeat: g?.repeat || null, text: out ? out[0].toUpperCase() + out.slice(1) : '' };
+}
+
 /**
  * Oddiy buyruqni internetsiz tushunadi. ctx: { now, prayer(name,date), findApp(query) → {name}|null, online }
  * Qaytaradi: null (AI kerak) | { action, args, sure } — sure: AI'siz darhol bajarsa bo'ladi.
@@ -596,6 +642,30 @@ function parseCommand(input, ctx = {}) {
   if (/^(?:jim (?:tur|bo'l)\w*|gapirma\w*|bezovta qilma\w*|ovozingni o'chir\w*)/.test(t) || (has(/bezovta qilma|jim tur/) && t.split(' ').length <= 6)) {
     const w = parseWhen(t.replace(/\bsoat\b(?! \d)/, 'soatdan keyin'), now, ctx.prayer);
     return sure('quiet', { until: w && w.at - now < 24 * 3600e3 ? w.at.toISOString() : null });
+  }
+  // v1.5.0: fokus, xabarlar, ekrandagini o'qish, kun yakuni — hammasi shu kompyuterda, AI'siz.
+  if (/\bfok\w*s\w*\b.*\b(?:tuga|o'ch|to'xta|yakun|bo'ldi|yetar|kerak emas|bekor|chiq)|^ish\w* tugat(?:dim|dik)$/.test(t)) return sure('focus_off');
+  if (/\bfok\w*s\b/.test(t) || /\bxalaqit (?:qil|ber)m/.test(t) || (/\b(?:ishlayman|ishlamoqchiman|ishlab olay|ishlashim kerak|ish qilaman|dars qilaman|o'qiyman)$/.test(t) && spanMinutes(t))) {
+    const min = spanMinutes(t);
+    // Vaqti ham, «yoq» ham aniq eshitilmadi («fokus …»): fokus yoqilgan bo'lsa — o'chirish deb tushunamiz.
+    return sure('focus', min || /yo\b|yoq|rejim|boshla|kir|xalaqit/.test(t) ? { minutes: min || 60 } : { minutes: 60, bare: true });
+  }
+  if (!has(/eslat|esla[bt] qo/)) {
+    if (/\bkun(?:i|ni|ning)? yakun\w*|^yakuni?$|^(?:bugungi|kechki) (?:xulosa|yakun|hisobot)\w*/.test(t)) return sure('day_end');
+    if (/^reja\w* tuz(?:amiz|aylik|ay|aman|ib chiq\w*|moqchiman)$/.test(t)) return sure('plan_day');
+    if (/\bertang?i?(?:ga|gi)?\b.*\b(?:reja\w*|ish\w*)\b.*\b(?:tuz|yoz|qil|belgila)\w*/.test(t)) return sure('plan_day');
+    const READ = /\b[ou]'?q[iu](?:b|y|ng)?\w*\b/;
+    if (/^(?:unga |(.{2,40}?)(?:ga|ka|qa) )?javob\w* (?:yoz\w*|ber\w*|yubor\w*|qayt\w*)\b/.test(norm(input))) {
+      const m = norm(input).match(/^(?:unga |(.{2,40}?)(?:ga|ka|qa) )?javob\w* (?:yoz\w*|ber\w*|yubor\w*|qayt\w*)\s*(.*)$/);
+      return maybe('reply', { to: m[1] || '', text: m[2] || '' });
+    }
+    if (/\b(?:xabar|habar|sms|es em es)\w*/.test(t) && !/\b(?:havo|yangilik|sport|kurs|dunyo|futbol|xabar ber)\w*/.test(t) && (READ.test(t) || /\b(?:ayt|bormi|keldi|kelgan|nima|qanaqa|qanday|kim|och)\w*/.test(t)) && t.split(' ').length <= 9) {
+      const who = t.match(/^(.{2,40}?)(?:ning|dan)\s+(?:kelgan\s+|yangi\s+)?(?:xabar|habar|sms)/);
+      return sure('read_messages', { from: who && !/^(?:kim|telefon|telegram|yangi)$/.test(who[1]) ? who[1] : '' });
+    }
+    if (/^(?:nima (?:deb )?(?:yozibdi|yozdi|debdi|dedi|yozgan|yozib)\w*|kim (?:yozdi|yozibdi|xabar)\w*)/.test(t)) return sure('read_messages', { from: '' });
+    if (/\b(?:nusxa|kopiya|bufer)\w*\b/.test(t) && READ.test(t)) return sure('read_text', { from: 'clipboard' });
+    if (READ.test(t) && !has(/\b(?:kitob|dars|namoz|eslatma|vazifa|reja|ro'yxat)\w*/) && (/^(?:shu|shuni|buni|mana|bu yer|ekran|sahifa|saxifa|hujjat|maqola|matn|belgila|yozuv|oyna|yozilgan)\w*\b/.test(t) || /^(?:menga )?[ou]'?q[iu]\w*(?: ber\w*| chiq\w*)?$/.test(t)) && t.split(' ').length <= 8) return sure('read_text', { from: '' });
   }
   if (/^(?:salom|assalomu alaykum|assalomu|qalaysan|qalaysiz|yaxshimisan|yaxshimisiz)(?: \S+){0,2}$/.test(t)) return sure('greet');
   if (/^(?:rahmat|katta rahmat|raxmat|zo'r|yashavor|barakalla)(?: \S+){0,2}$/.test(t)) return sure('thanks');
@@ -678,6 +748,141 @@ function parseCommand(input, ctx = {}) {
   return null;
 }
 
+// ---------------- Ichki ovoz uchun matn tayyorlash ----------------
+// Inglizcha harf nomlari: MCHJ, PDF, SMS kabi qisqartmalar harflab o'qiladi.
+const LETTER = { a: 'a', b: 'be', c: 'se', d: 'de', e: 'e', f: 'ef', g: 'ge', h: 'ha', i: 'i', j: 'je', k: 'ka', l: 'el', m: 'em', n: 'en', o: 'o', p: 'pe', q: 'qu', r: 'er', s: 'es', t: 'te', u: 'u', v: 've', w: 've', x: 'iks', y: 'yo', z: 'ze' };
+// Ko'p uchraydigan chet so'zlar — qanday aytilsa shunday.
+const SPOKEN = {
+  toshkentgpt: 'Toshkent ji pi ti', chatgpt: 'chat ji pi ti', gpt: 'ji pi ti', ai: 'ey ay', youtube: 'yutub', gmail: 'jimeyl', google: 'gugl', facebook: 'feysbuk', whatsapp: 'vatsap', wechat: 'vichat', tiktok: 'tiktok',
+  iphone: 'ayfon', windows: 'vindovs', word: 'vord', excel: 'eksel', powerpoint: 'pauerpoynt', outlook: 'autluk', chrome: 'xrom', microsoft: 'maykrosoft', 'wi-fi': 'vay fay', wifi: 'vay fay', bluetooth: 'blutus', online: 'onlayn', offline: 'oflayn', 'e-mail': 'imeyl', email: 'imeyl', claude: 'klod', gemini: 'jemini', notebook: 'noutbuk', ok: 'okey', apple: 'epl', mchj: 'em che je', reels: 'rils', shorts: 'shorts', update: 'apdeyt', code: 'kod',
+};
+const TAIL = "(?:['ʻʼ‘’`-]?(?:ga|da|dan|ni|ning|gacha|dagi|cha|lar|larga|larda|lardan|larni|larning|im|imiz|ingiz|ingizga|ingizda|ingizni|i|ida|iga|ini|si|mi|ham))?";
+const SPOKEN_RE = new RegExp(`(?<![\\p{L}\\p{N}])(${Object.keys(SPOKEN).sort((a, b) => b.length - a.length).join('|')})(${TAIL})(?![\\p{L}\\p{N}])`, 'giu');
+const spell = (w) => w.toLowerCase().replace(/sh/g, ' she ').replace(/ch/g, ' che ').split(/(\s\S+\s)/).map((x) => (/^\s/.test(x) ? x : [...x].map((c) => LETTER[c] || c).join(' '))).join(' ').replace(/\s+/g, ' ').trim();
+
+/**
+ * Yozilgan matnni o'qiladigan holga keltiradi: emoji, havola va belgilarni olib tashlaydi, sana, telefon raqami,
+ * pul va qisqartmalarni so'z bilan yozadi. Sonlarni ovoz modelining o'zi o'qiydi (desktop/assistant/ovoz).
+ */
+function forSpeech(text) {
+  return String(text ?? '')
+    .normalize('NFC')
+    .replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\ufffc]/g, '')
+    .replace(/\u00a0|\u202f/g, ' ')
+    .replace(/[\p{Extended_Pictographic}\u{1f1e6}-\u{1f1ff}\u{1f3fb}-\u{1f3ff}\ufe0f\u20e3]/gu, ' ')
+    .replace(/[^\p{Script=Latin}\p{Script=Cyrillic}\p{N}\p{P}\p{S}\p{M}\sʻʼˈ]/gu, ' ')
+    .replace(/(?:https?:\/\/|www\.)\S+/gi, (u) => `havola${/[.!?]$/.test(u) ? u.slice(-1) : ''}`)
+    .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, 'pochta manzili')
+    .replace(/(^|\s)@(\w+)/g, '$1$2')
+    .replace(/[*_`~#|<>\\^]+/g, ' ')
+    // telefon raqami — bo'laklab, boshidagi noli bilan
+    .replace(/(?<![\d.,])\+?\d[\d\s()-]{7,16}\d(?![\d.,]*\d)/g, (m) => {
+      const d = m.replace(/\D/g, '');
+      if (!(/^\+/.test(m) || /[()-]/.test(m) || /^(?:998)\d{9}$/.test(d)) || d.length < 9 || d.length > 13) return m;
+      const p = d.length === 12 && d.startsWith('998') ? [d.slice(0, 3), d.slice(3, 5), d.slice(5, 8), d.slice(8, 10), d.slice(10)] : d.length === 9 ? [d.slice(0, 2), d.slice(2, 5), d.slice(5, 7), d.slice(7)] : d.match(/\d{1,3}/g);
+      return ` ${p.map((x) => (/^0/.test(x) ? [...x].map((c) => DIGIT_W[c]).join(' ') : x)).join(', ')} `;
+    })
+    .replace(/\d{13,}/g, (m) => [...m].map((c) => DIGIT_W[c]).join(' '))
+    // sanalar: 31.12.2026, 2026-12-31
+    .replace(/\b(\d{1,2})[./](\d{1,2})[./](\d{4})(?:-?\s?(?:yil\w*|y\.))?/g, (m, d, mo, y) => (mo >= 1 && mo <= 12 && d >= 1 && d <= 31 ? `${Number(d)}-${MONTHS[mo - 1]} ${y}-yil` : m))
+    .replace(/\b(\d{4})-(\d\d)-(\d\d)\b/g, (m, y, mo, d) => (mo >= 1 && mo <= 12 && d >= 1 && d <= 31 ? `${Number(d)}-${MONTHS[mo - 1]} ${y}-yil` : m))
+    // oraliqlar: 10:00–12:00, 5–10
+    .replace(/(\d{1,2}:\d{2})\s?[-–—]\s?(\d{1,2}:\d{2})/g, '$1 dan $2 gacha')
+    .replace(/(?<![\d-])(\d{1,6})\s?[–—]\s?(\d{1,6})(?![\d-])/g, '$1 dan $2 gacha')
+    // 1.250.000 va 1,250,000 — minglik; 4.5 — kasr
+    .replace(/\b\d{1,3}(?:([.,])\d{3})(?:\1\d{3})+\b/g, (m) => m.replace(/[.,]/g, ''))
+    .replace(/\b\d{1,3}(?:,\d{3})+(?=\.\d{1,2}(?!\d))/g, (m) => m.replace(/,/g, ''))
+    .replace(/\b\d{1,3}(?:\.\d{3})+(?=,\d{1,2}(?!\d))/g, (m) => m.replace(/\./g, ''))
+    .replace(/(\d)\.(\d{1,3})(?!\d)/g, '$1,$2')
+    .replace(/(\d)[.](?=\d)/g, '$1 ')
+    // pul va belgilar
+    .replace(/\$\s?(\d{1,3}(?:,\d{3})+)(?![\d,])/g, (_, n) => `${n.replace(/,/g, '')} dollar`)
+    .replace(/\$\s?(\d(?:[\d ,]*\d)?)/g, '$1 dollar')
+    .replace(/(\d)\s?(?:\$|USD\b)/g, '$1 dollar')
+    .replace(/€\s?(\d(?:[\d ,]*\d)?)/g, '$1 yevro')
+    .replace(/(\d)\s?(?:€|EUR\b)/g, '$1 yevro')
+    .replace(/(\d)\s?(?:₽|RUB\b)/g, '$1 rubl')
+    .replace(/(\d)\s?UZS\b/g, '$1 soʻm')
+    .replace(/(^|[\s(])[-−–](?=\d)/g, '$1minus ')
+    .replace(/°\s?C?(?![a-z])/g, ' daraja')
+    .replace(/№\s?/g, 'raqam ')
+    .replace(/\s&\s/g, ' va ')
+    .replace(/\s\+\s/g, ' plyus ')
+    .replace(/\s=\s/g, ' teng ')
+    .replace(/(\p{L})\/(\p{L})/gu, '$1, $2')
+    .replace(SPOKEN_RE, (_, w, tail) => `${SPOKEN[w.toLowerCase()]}${tail ? tail.replace(/^['ʻʼ‘’`-]/, '') : ''}`)
+    .replace(/(?<![\p{L}\p{N}])([BCDFGHJKLMNPQRSTVWXZ]{2,6})(?![\p{L}])/gu, (_, w) => ` ${spell(w)} `)
+    .replace(/[ \t]+/g, ' ')
+    .replace(/ ([,.!?;:])/g, '$1')
+    .replace(/ *\n */g, '\n')
+    .trim();
+}
+
+const CHUNK = 220;
+/** Matnni bir nafasda o'qiladigan gaplarga bo'ladi (har biri modelga sig'adi). O'qiydigan narsasi yo'q bo'lak tushib qoladi. */
+function speechChunks(text) {
+  const out = [];
+  for (const line of forSpeech(text).split(/\n+/)) {
+    const parts = [];
+    for (const s of line.split(/(?<=[.!?…]["»”)]?)\s+/)) {
+      // "A. Qodiriy" kabi bosh harfda bo'linmasin.
+      if (parts.length && /(?:^|\s)\p{Lu}\.$/u.test(parts[parts.length - 1])) parts[parts.length - 1] += ` ${s}`;
+      else parts.push(s);
+    }
+    for (let p of parts) {
+      while (p.length > CHUNK) {
+        const cut = p.slice(0, CHUNK);
+        const at = Math.max(cut.lastIndexOf(', '), cut.lastIndexOf('; '), cut.lastIndexOf(': '), cut.lastIndexOf(' — '));
+        const k = at > 60 ? at + 1 : cut.lastIndexOf(' ') > 40 ? cut.lastIndexOf(' ') : CHUNK;
+        out.push(p.slice(0, k).trim());
+        p = p.slice(k).trim();
+      }
+      out.push(p.trim());
+    }
+  }
+  return out.filter((x) => /[\p{L}\p{N}]/u.test(x));
+}
+
+/** Matn qaysi tilda: 'uz' | 'ru' | 'en'. O'zbekcha ovoz inglizcha matnni tushunarsiz o'qiydi — shuni bilish uchun. */
+function detectLang(text) {
+  const t = String(text || '').toLowerCase();
+  const words = t.match(/[\p{L}ʻʼ‘’'`]+/gu) || [];
+  if (!words.length) return 'uz';
+  const share = (set) => words.filter((w) => set.has(w)).length / words.length;
+  const cyr = (t.match(/[а-яё]/g) || []).length;
+  if (cyr > (t.match(/[a-z]/g) || []).length) {
+    if (/[ўқғҳ]/.test(t)) return 'uz';
+    return /[ыщ]/.test(t) || share(RU_WORDS) > 0.06 ? 'ru' : 'uz';
+  }
+  const uz = share(UZ_WORDS) + (t.match(/[og][ʻʼ‘’'`]/g) || []).length / words.length / 2 + words.filter((w) => w.length > 5 && /(?:lar|ning|dagi|adi|gan|ish|moqda)$/.test(w)).length / words.length / 3;
+  const en = share(EN_WORDS);
+  return en > 0.08 && en > uz ? 'en' : 'uz';
+}
+const RU_WORDS = new Set('и в не на что это как для по с из к у от но за бы был была есть или мы вы он она они его ее так все если уже'.split(' '));
+const EN_WORDS = new Set('the of and to in is for that with on are as it this be by from at or was your you an not have has will can we our more'.split(' '));
+const UZ_WORDS = new Set("va bu bilan uchun ham bir bo'lgan bo'ladi emas yoki lekin agar deb kerak har esa shu biz siz u men sizga bizning yil kuni bor yo'q".split(' ').flatMap((w) => [w, w.replace(/'/g, 'ʻ'), w.replace(/'/g, '‘'), w.replace(/'/g, '’')]));
+
+/**
+ * Oynadan olingan matndan menyu, tugma va takror qatorlarni olib tashlaydi: birinchi haqiqiy gapdan
+ * (yoki uning sarlavhasidan) boshlab o'qiladi.
+ */
+function cleanPage(text, max = 20000) {
+  const lines = String(text || '').replace(/\r/g, '\n').replace(/[\ufffc\u0000-\u0008\u000b-\u001f]/g, ' ').split('\n').map((x) => x.replace(/\s+/g, ' ').trim()).filter((x) => /[\p{L}\p{N}]/u.test(x));
+  const real = (x) => x.length >= 70 || (x.length >= 25 && /[.!?…:]["»”)]?$/.test(x));
+  const first = lines.findIndex(real);
+  if (first < 0) return lines.join('\n').slice(0, max);
+  const out = [];
+  let from = first;
+  if (first > 0 && lines[first - 1].split(' ').length >= 2) from = first - 1; // sarlavha
+  for (let i = from; i < lines.length; i++) {
+    const x = lines[i];
+    // Ikki tomonida ham gap bo'lmagan qisqa qatorlar — menyu va tugmalar.
+    const near = real(x) || (x.split(' ').length >= 2 && (real(lines[i + 1] || '') || (out.length && i > from && real(lines[i - 1]) && x.length > 24)));
+    if (near && out[out.length - 1] !== x) out.push(x);
+  }
+  return out.join('\n').slice(0, max);
+}
+
 // ---------------- Kompyuterning o'z ovozi uchun ----------------
 const DIGIT_W = ['nol', 'bir', 'ikki', 'uch', "to'rt", 'besh', 'olti', 'yetti', 'sakkiz', "to'qqiz"];
 const TEN_W = ['', "o'n", 'yigirma', "o'ttiz", 'qirq', 'ellik', 'oltmish', 'yetmish', 'sakson', "to'qson"];
@@ -721,7 +926,8 @@ function forLocalVoice(text, lang) {
 }
 
 module.exports = {
+  glue,
   DEFAULT_NAME, SITES, DAYS, MONTHS, PRAYERS,
-  norm, sounds, similar, isDefaultName, cleanName, checkName, findName, maybeName, numbers, parseWhen, parseCommand, reminderText, typedReminder, forLocalVoice, spellNumbers, sayWhen, sayRepeat, hhmm, findSite,
-  isYes: (t) => YES.test(norm(t)), isNo: (t) => NO.test(norm(t)), isStop: (t) => STOP.test(norm(t)),
+  norm, sounds, similar, isDefaultName, cleanName, checkName, findName, maybeName, numbers, parseWhen, parseCommand, reminderText, typedReminder, forLocalVoice, spellNumbers, forSpeech, speechChunks, detectLang, cleanPage, spanMinutes, sayMinutes, planItem, sayWhen, sayRepeat, hhmm, findSite,
+  isYes: (t) => YES.test(norm(t)) && !DENY.test(norm(t)), isNo: (t) => NO.test(norm(t)) || DENY.test(norm(t)), isStop: (t) => STOP.test(norm(t)),
 };
