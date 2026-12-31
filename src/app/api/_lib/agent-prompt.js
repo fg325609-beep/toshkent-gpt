@@ -383,7 +383,7 @@ const clean = (v, max) =>
 export function sanitizeEnv(env) {
   const e = env && typeof env === 'object' ? env : {};
   const platform = ['win32', 'darwin', 'linux', 'web'].includes(e.platform) ? e.platform : 'linux';
-  const caps = Array.isArray(e.caps) ? e.caps.filter((c) => ['visual', 'folder', 'screen', 'net', 'connect'].includes(c)) : [];
+  const caps = Array.isArray(e.caps) ? e.caps.filter((c) => ['visual', 'folder', 'screen', 'net', 'connect', 'voice'].includes(c)) : [];
   if (platform === 'web') {
     return { platform, caps, osName: clean(e.osName, 40) || 'nomaʼlum', browser: clean(e.browser, 40), folder: clean(e.folder, 80), mobile: Boolean(e.mobile), appVersion: '' };
   }
@@ -506,6 +506,15 @@ function screenPrompt(e) {
 `;
 }
 
+/** v3.4.0: vazifa ovoz bilan aytilgan, odam ekranga qaramayotgan bo'lishi mumkin. */
+const VOICE_PROMPT = `
+# This request was spoken
+The user gave it by voice and will HEAR your final message; they may not be looking at the screen. So:
+- The text comes from speech recognition: read past small mistakes in words and names.
+- Final message: one or two short spoken Uzbek sentences (under 30 words) with the result itself. No markdown, lists, paths or links; put long results in a file or on the screen and say where.
+- Do not end with a question unless you cannot continue without the answer.
+`;
+
 /** withNow: eski sahifa uchun vaqt tizim matnida turadi; yangi sahifada u foydalanuvchi xabariga qo'shiladi. */
 export function computerSystemPrompt(env, memory = [], { withNow = true, services = null } = {}) {
   const e = sanitizeEnv(env);
@@ -528,7 +537,7 @@ ${screen ? screenPrompt(e) : e.caps.includes('net') ? '# The screen\nThis comput
 5. If the user denies an action, do not try to do the same thing another way; say what you would have done and stop or offer an alternative.
 6. If a command fails, read the error and fix it (at most two retries), then explain plainly.
 7. Finish with a short Uzbek summary (no tool call): what was done, where things are, and one useful next step. Use short paragraphs or a short list; no long essays.
-
+${e.caps.includes('voice') ? VOICE_PROMPT : ''}
 # Commands on this computer
 ${PLATFORM_GUIDE[e.platform]}
 - Model of the computer: system_info gives it as "model". If that field is missing: ${e.platform === 'win32' ? 'run_command with: Get-CimInstance Win32_ComputerSystem | Select-Object Manufacturer, Model' : e.platform === 'darwin' ? 'run_command with: system_profiler SPHardwareDataType' : 'run_command with: cat /sys/class/dmi/id/sys_vendor /sys/class/dmi/id/product_name'}.

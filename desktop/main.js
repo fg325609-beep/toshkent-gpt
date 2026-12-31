@@ -15,7 +15,7 @@
 // gapira oladi; har bir IPC so'rovi qaysi sahifadan kelgani tekshiriladi.
 // ============================================================
 
-const { app, BrowserWindow, ipcMain, shell, dialog, Menu, session, Notification, screen, net, nativeTheme, safeStorage, systemPreferences, desktopCapturer, clipboard, globalShortcut } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, Menu, session, Notification, screen, net, nativeTheme, safeStorage, systemPreferences, desktopCapturer, clipboard, globalShortcut, protocol, powerMonitor, Tray, nativeImage } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -24,6 +24,7 @@ const { createApprover, tmpReviewDir } = require('./agent/approve');
 const { createLocalAI } = require('./agent/localai');
 const { createMemory } = require('./agent/memory');
 const { isInside } = require('./agent/safety');
+const { createAssistant } = require('./agent/assistant');
 
 const PROD_SITE = 'https://www.toshkentgpt.uz';
 const IS_DEV = !app.isPackaged;
@@ -33,6 +34,7 @@ const SITE_ORIGIN = new URL(SITE).origin;
 const ALLOWED_ORIGINS = new Set([SITE_ORIGIN, ...(SITE === PROD_SITE ? ['https://toshkentgpt.uz'] : [])]);
 const EXTERNAL_PROTOCOLS = new Set(['http:', 'https:', 'mailto:', 'tg:']);
 const WORKSPACE = path.join(os.homedir(), 'ToshkentGPT');
+let quitting = false;
 // v1.1.0: birinchi ishga tushirishdagi "Ruxsatlar va lokal AI" oynasi versiyasi.
 const ONBOARD_VERSION = 2;
 
@@ -46,8 +48,18 @@ if (process.platform === 'win32') app.setAppUserModelId('uz.toshkentgpt.desktop'
 const GOT_LOCK = IS_TEST || app.requestSingleInstanceLock();
 if (!GOT_LOCK) app.quit();
 
+// v1.4.0: ovozli yordamchining o'z sahifalari (ilova ichidagi fayllar) — mikrofon va model shu manzilda ishlaydi.
+const ASSISTANT_ORIGIN = 'tgapp://yordamchi';
+protocol.registerSchemesAsPrivileged([{ scheme: 'tgapp', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
+// Kompyuter yonganda o'zi ishga tushgan bo'lsa — katta oyna ochilmaydi, faqat yordamchi.
+const QUIET_START = process.argv.includes('--yordamchi');
+
 /** @type {BrowserWindow | null} */
 let mainWindow = null;
+/** v1.4.0: ovoz bilan aytilgan katta ishlarni bajaradigan yashirin oyna (Kod bo'limi agenti). @type {BrowserWindow | null} */
+let workerWindow = null;
+const workerTasks = new Set(); // shu oynada ketayotgan vazifalar — asosiy oyna yopilsa ham to'xtamaydi
+const pageOf = (wc) => (mainWindow && !mainWindow.isDestroyed() && wc === mainWindow.webContents ? 'main' : workerWindow && !workerWindow.isDestroyed() && wc === workerWindow.webContents ? 'worker' : '');
 
 // ---------------- Sozlamalar ----------------
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
@@ -86,7 +98,7 @@ const osShell = IS_TEST
       showItemInFolder: (p) => testRecord({ showItemInFolder: p }),
     }
   : shell;
-const approver = createApprover({ dialog, shell: osShell, getWindow: () => mainWindow, isTest: IS_TEST, reviewDir: tmpReviewDir(WORKSPACE) });
+const approver = createApprover({ dialog, shell: osShell, getWindow: () => mainWindow, isTest: IS_TEST, reviewDir: tmpReviewDir(WORKSPACE), onAsk: () => assistant?.onPermission() });
 
 // v1.1.0: kompyuterdagi shifrlangan xotira va lokal AI (kod va rasm).
 let memoryStore = null;
@@ -95,9 +107,11 @@ function getMemory() {
   return memoryStore;
 }
 function sendToWindow(channel, data) {
-  try {
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, data);
-  } catch {}
+  for (const w of [mainWindow, workerWindow]) {
+    try {
+      if (w && !w.isDestroyed()) w.webContents.send(channel, data);
+    } catch {}
+  }
 }
 let localAI = null;
 function getLocalAI() {
@@ -141,10 +155,10 @@ function getRunner() {
   return runner;
 }
 
-// IPC so'rovi faqat asosiy oynaning yuqori sahifasidan (toshkentgpt.uz) kelishi mumkin.
+// IPC so'rovi faqat asosiy (yoki ishchi) oynaning yuqori sahifasidan (toshkentgpt.uz) kelishi mumkin.
 function trusted(event) {
   try {
-    if (!mainWindow || event.sender !== mainWindow.webContents) return false;
+    if (!pageOf(event.sender)) return false;
     const frame = event.senderFrame;
     if (!frame || frame.parent) return false;
     return ALLOWED_ORIGINS.has(new URL(frame.url).origin);
@@ -197,13 +211,19 @@ handle('tg:info', async () => {
     locale: app.getLocale(),
     autoApproveRead: getSettings().autoApproveRead,
     // v1.1.0: lokal AI, xotira va ruxsatlar oynasi bor.
-    features: ['localai', 'memory', 'onboarding', 'analyze', 'screen', 'effects'],
+    features: ['localai', 'memory', 'onboarding', 'analyze', 'screen', 'effects', 'assistant'],
   };
 });
 
-handle('tg:tool', async (req) => {
+ipcMain.handle('tg:tool', async (event, req) => {
+  if (!trusted(event)) return { ok: false, error: 'Ruxsat etilmagan manba' };
   const { taskId, name, args } = req && typeof req === 'object' ? req : {};
-  return getRunner().run({ taskId, name: String(name || ''), args });
+  if (pageOf(event.sender) === 'worker') workerTasks.add(String(taskId || ''));
+  try {
+    return await getRunner().run({ taskId, name: String(name || ''), args });
+  } catch (err) {
+    return { ok: false, error: String(err?.message || err).slice(0, 500) };
+  }
 });
 
 handle('tg:cancel', async (taskId) => ({ ok: getRunner().cancel(String(taskId || '')) }));
@@ -470,6 +490,119 @@ handle('tg:open-external', async (url) => {
   return { ok: true };
 });
 
+// ---------------- v1.4.0: Ovozli yordamchi ----------------
+/** @type {ReturnType<typeof createAssistant> | null} */
+let assistant = null;
+let tray = null;
+
+function showMain(pathname = '') {
+  if (!mainWindow) createWindow(pathname);
+  else {
+    if (pathname) mainWindow.loadURL(`${SITE}${pathname}`);
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  }
+}
+
+function createWorker() {
+  workerWindow = new BrowserWindow({
+    width: 980, height: 720, minWidth: 380, minHeight: 480, show: false, title: 'ToshkentGPT yordamchi', autoHideMenuBar: true, icon: path.join(__dirname, 'assets', 'icon.png'),
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0A0A0B' : '#F6F5F2',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false },
+  });
+  const w = workerWindow;
+  const guard = (event, url) => {
+    try {
+      if (ALLOWED_ORIGINS.has(new URL(url).origin)) return;
+    } catch {}
+    event.preventDefault();
+    openExternalSafe(url);
+  };
+  w.webContents.on('will-navigate', guard);
+  w.webContents.on('will-redirect', (event, url, isInPlace, isMainFrame) => isMainFrame && guard(event, url));
+  w.webContents.setWindowOpenHandler(({ url }) => (openExternalSafe(url), { action: 'deny' }));
+  // Yopish tugmasi — faqat yashiradi: ish davom etadi.
+  w.on('close', (e) => {
+    if (quitting || !assistant?.isBusy()) return;
+    e.preventDefault();
+    w.hide();
+  });
+  w.on('closed', () => {
+    for (const id of workerTasks) runner?.cancel(id);
+    workerTasks.clear();
+    workerWindow = null;
+  });
+  w.loadURL(`${SITE}/desktop/yordamchi`);
+  return w;
+}
+
+function updateTray(s) {
+  if (!s.cfg.on) {
+    tray?.destroy();
+    tray = null;
+    return;
+  }
+  const key = [s.cfg.name, s.quietUntil > 0].join('|');
+  if (tray && tray.tgKey === key) return;
+  try {
+    if (!tray) {
+      const img = nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.png')).resize({ width: process.platform === 'darwin' ? 18 : 24, height: process.platform === 'darwin' ? 18 : 24 });
+      tray = new Tray(img);
+      tray.on('click', () => showMain());
+    }
+    tray.tgKey = key;
+    tray.setToolTip(`ToshkentGPT: «${s.cfg.name}» deb chaqiring`);
+    tray.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: `${s.cfg.name}: gapirish`, click: () => assistant.wake() },
+        { label: 'Eslatmalar', click: () => assistant.openPanel('list') },
+        { label: 'Yordamchini sozlash', click: () => assistant.openPanel('set') },
+        s.quietUntil ? { label: 'Jim rejimni tugatish', click: () => assistant.toggleQuiet(0) } : { label: 'Bir soat jim tursin', click: () => assistant.toggleQuiet(60) },
+        { type: 'separator' },
+        { label: 'ToshkentGPT oynasi', click: () => showMain() },
+        { label: 'Butunlay chiqish', click: () => app.quit() },
+      ])
+    );
+  } catch {}
+}
+
+function setupAssistant() {
+  assistant = createAssistant({
+    app, BrowserWindow, screen, session, net, ipcMain, globalShortcut, powerMonitor, desktopCapturer, shell: osShell, dataDir: app.getPath('userData'), site: SITE,
+    systemPreferences, icon: path.join(__dirname, 'assets', 'icon.png'), resourcesPath: app.isPackaged ? process.resourcesPath : path.join(__dirname, '.model-dev'), isTest: IS_TEST, testRecord,
+    callsFile: IS_DEV ? process.env.TG_DESKTOP_CALLS_DB : undefined,
+    openMain: (p) => showMain(p),
+    createWorker,
+    showWorker: (w) => {
+      w.show();
+      w.focus();
+    },
+    notify: (title, body) => Notification.isSupported() && new Notification({ title, body }).show(),
+    onState: updateTray,
+    log: (line) => {
+      try {
+        const f = path.join(app.getPath('userData'), 'yordamchi.log');
+        if (fs.existsSync(f) && fs.statSync(f).size > 300000) fs.rmSync(f);
+        fs.appendFileSync(f, `${new Date().toISOString()} ${line}\n`);
+      } catch {}
+    },
+  });
+  protocol.handle('tgapp', (req) => assistant.serve(req));
+}
+
+handle('tg:assistant:status', async () => {
+  const s = assistant.snapshot();
+  return { ok: true, on: s.cfg.on, name: s.cfg.name, ready: s.ready, micError: s.micError };
+});
+handle('tg:assistant:open', async (tab) => {
+  assistant.openPanel(['start', 'add', 'list', 'set'].includes(tab) ? tab : '');
+  return { ok: true };
+});
+ipcMain.on('tg:assistant:report', (event, r) => {
+  if (pageOf(event.sender) === 'worker' && trusted(event) && r && typeof r === 'object') assistant?.onWorkerReport(r);
+});
+
 // ---------------- Oyna ----------------
 function windowBounds() {
   const saved = getSettings().bounds;
@@ -520,6 +653,8 @@ function setupSession() {
   ses.setPermissionRequestHandler((wc, permission, callback, details) => {
     const origin = originOf(details?.requestingUrl || wc.getURL());
     if (permission === 'pointerLock' || permission === 'fullscreen') return callback(true);
+    // Yordamchining o'z sahifasi: faqat mikrofon.
+    if (String(wc?.getURL?.() || '').startsWith(`${ASSISTANT_ORIGIN}/`)) return callback(permission === 'media' && (details?.mediaTypes || []).every((t) => t === 'audio'));
     if (!ALLOWED_ORIGINS.has(origin)) return callback(false);
     if (permission === 'media') {
       const types = details?.mediaTypes || [];
@@ -529,6 +664,7 @@ function setupSession() {
   });
   ses.setPermissionCheckHandler((wc, permission, requestingOrigin) => {
     if (permission === 'pointerLock' || permission === 'fullscreen') return true;
+    if (String(requestingOrigin || '').startsWith(ASSISTANT_ORIGIN)) return permission === 'media';
     if (!ALLOWED_ORIGINS.has(requestingOrigin)) return false;
     return ['notifications', 'clipboard-sanitized-write', 'media', 'speaker-selection'].includes(permission);
   });
@@ -580,6 +716,7 @@ function buildMenu() {
       submenu: [
         { label: 'Chat', accelerator: 'CmdOrCtrl+1', click: go('/') },
         { label: 'Code', accelerator: 'CmdOrCtrl+2', click: go('/code') },
+        { label: 'Ovozli yordamchi', click: () => assistant?.openPanel('start') },
         { label: 'Ruxsatlar va lokal AI', accelerator: 'CmdOrCtrl+,', click: go('/desktop/sozlash?qayta=1') },
         { type: 'separator' },
         { role: 'reload', label: 'Yangilash' },
@@ -613,7 +750,7 @@ function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
-function createWindow() {
+function createWindow(pathname = '') {
   const bounds = windowBounds();
   mainWindow = new BrowserWindow({
     ...bounds,
@@ -659,7 +796,7 @@ function createWindow() {
   // v1.2.0: sahifa almashsa yoki yangilansa — kutib turgan amal (va uning ruxsat oynasi) bekor qilinadi,
   // aks holda egasiz qolgan ruxsat oynasi ekranda turib qolardi.
   wc.on('did-start-navigation', (event) => {
-    if (event.isMainFrame && !event.isSameDocument) runner?.cancelAll();
+    if (event.isMainFrame && !event.isSameDocument) runner?.cancelAll((id) => workerTasks.has(id));
   });
   wc.on('did-fail-load', (event, code, desc, url, isMainFrame) => {
     if (!isMainFrame || code === -3 || String(url).startsWith('file:')) return;
@@ -678,13 +815,15 @@ function createWindow() {
     mainWindow = null;
     // Asosiy oyna yopilsa — ekran ustidagi effekt va «Toʻxtatish» tugmasi ham yopiladi (ilova yashirin qolib ketmasin).
     try {
-      runner?.cancelAll();
-      runner?.shutdown();
+      runner?.cancelAll((id) => workerTasks.has(id));
+      if (!assistant?.isBusy()) runner?.shutdown();
     } catch {}
+    // Yordamchi yoqilgan bo'lsa ilova yashirin ishlab turadi; aks holda oyna bilan birga yopiladi.
+    if (process.platform !== 'darwin' && !assistant?.isOn()) app.quit();
   });
 
   // v1.1.0: birinchi ishga tushirishda — ruxsatlar va lokal AI oynasi (ketma-ket qadamlar).
-  mainWindow.loadURL(getSettings().onboarded === ONBOARD_VERSION ? SITE : `${SITE}/desktop/sozlash`);
+  mainWindow.loadURL(getSettings().onboarded === ONBOARD_VERSION ? `${SITE}${pathname}` : `${SITE}/desktop/sozlash`);
 }
 
 // ---------------- Yangilanish ----------------
@@ -717,11 +856,9 @@ async function checkForUpdate(manual = false) {
 
 // ---------------- Hayot sikli ----------------
 if (GOT_LOCK) {
-  app.on('second-instance', () => {
-    if (!mainWindow) return;
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.show();
-    mainWindow.focus();
+  app.on('second-instance', (_e, argv) => {
+    if (!app.isReady() || argv.includes('--yordamchi')) return;
+    showMain();
   });
 
   app.on('web-contents-created', (event, contents) => {
@@ -730,11 +867,15 @@ if (GOT_LOCK) {
 
   app.whenReady().then(() => {
     setupSession();
+    setupAssistant();
     buildMenu();
-    createWindow();
+    const hidden = (QUIET_START || (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin)) && assistant.isOn();
+    if (!hidden) createWindow();
+    // Birinchi ruxsatlar oynasi hali tugamagan bo'lsa — yordamchi taklifi o'sha yerda, ustma-ust chiqmasin.
+    assistant.init({ invite: getSettings().onboarded === ONBOARD_VERSION });
     if (!IS_TEST) setTimeout(() => checkForUpdate(false), 15000);
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+      if (!mainWindow) createWindow();
     });
   });
 
@@ -744,6 +885,11 @@ if (GOT_LOCK) {
 
   // Lokal AI jarayonlari ilova bilan birga yopiladi.
   app.on('before-quit', () => {
+    quitting = true;
+    try {
+      assistant?.shutdown();
+      tray?.destroy();
+    } catch {}
     try {
       localAI?.shutdown();
     } catch {}

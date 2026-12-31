@@ -58,6 +58,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
     voiceClone: true, // v2.6.0: o'z ovozini klonlash (pullik paket)
     code: true, // v2.9.0: Code rejimi — AI kod yozadi, foydalanuvchi kompyuteri render qiladi
     computer: true, // v3.0.0: Kompyuter yordamchisi (kompyuter ilovasi orqali, har amal ruxsat bilan)
+    assistant: true, // v3.4.0: Ovozli yordamchi (kompyuter ilovasi 1.4.0)
   },
   limits: {
     maxUploadMb: 5120,

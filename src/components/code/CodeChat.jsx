@@ -12,6 +12,7 @@ import CodeItems from './CodeItems';
 import CodeRail from './CodeRail';
 import ComputerSheet from './ComputerSheet';
 import { useCodeAgent } from './useCodeAgent';
+import { useVoiceBridge } from './useVoiceBridge';
 
 // ============================================================
 // v3.2.0: KOD BO'LIMI — Chat bilan bir xil ko'rinish: chapda vazifalar,
@@ -43,7 +44,7 @@ const writeLS = (k, v) => {
   } catch {}
 };
 
-export default function CodeChat({ user, access, desktop, onUsage, latestApp = '' }) {
+export default function CodeChat({ user, access, desktop, onUsage, latestApp = '', voice = false }) {
   const [input, setInput] = useState('');
   const [railOpen, setRailOpen] = useState(true);
   const [mobileRail, setMobileRail] = useState(false);
@@ -60,7 +61,8 @@ export default function CodeChat({ user, access, desktop, onUsage, latestApp = '
   const local = localAI.status?.ok ? { installed: Boolean(localAI.status.text?.installed), installing } : null;
   const engine = local?.installed ? enginePref || 'local' : 'cloud';
 
-  const a = useCodeAgent({ owner: user.email, desktop, engine, onUsage });
+  const a = useCodeAgent({ owner: user.email, desktop, engine, onUsage, voice });
+  useVoiceBridge(a, voice);
   const { chat, running, error } = a;
   const started = Boolean(chat?.items.length);
 

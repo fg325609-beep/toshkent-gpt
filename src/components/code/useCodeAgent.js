@@ -200,7 +200,7 @@ async function generateInCloud(body, { signal, onStatus }) {
   return out;
 }
 
-export function useCodeAgent({ owner, desktop, engine, onUsage }) {
+export function useCodeAgent({ owner, desktop, engine, onUsage, voice = false }) {
   const [chats, setChats] = useState([]);
   const [chat, setChat] = useState(null); // { id, title, items, contents, visuals, taskId, updatedAt }
   const [running, setRunning] = useState(false);
@@ -547,7 +547,7 @@ export function useCodeAgent({ owner, desktop, engine, onUsage }) {
             shell: desktop.shell,
             locale: desktop.locale,
             version: desktop.version,
-            caps: ['visual', 'net', 'connect', ...(desktop.features?.includes('screen') ? ['screen'] : [])],
+            caps: ['visual', 'net', 'connect', ...(desktop.features?.includes('screen') ? ['screen'] : []), ...(voice ? ['voice'] : [])],
           }
         : webEnv(webRef.current?.folderName() || '');
 

@@ -631,10 +631,11 @@ function createToolRunner({ app, shell, screen, Notification, approver, getSetti
     return had;
   }
 
-  /** v1.2.0: sahifa almashganda — barcha kutib turgan amallar (ruxsat oynalari ham yopiladi). */
-  function cancelAll() {
-    for (const id of [...running.keys()]) cancel(id);
-    screenCtl?.endAll();
+  /** v1.2.0: sahifa almashganda — barcha kutib turgan amallar (ruxsat oynalari ham yopiladi). keep(id) — tegilmaydiganlari. */
+  function cancelAll(keep = () => false) {
+    const left = [...running.keys()].filter((id) => keep(id));
+    for (const id of [...running.keys()]) if (!keep(id)) cancel(id);
+    if (!left.length) screenCtl?.endAll();
   }
 
   function shutdown() {

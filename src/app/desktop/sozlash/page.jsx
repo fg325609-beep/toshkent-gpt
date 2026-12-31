@@ -525,6 +525,17 @@ function SetupInner() {
               <Summary ok={Boolean(textComp?.installed || imageComp?.installed)} pending={Boolean(installing)} text={installing ? `Kompyuter kuchi — yuklanyapti ${Math.floor(installing.percent || 0)}%` : 'Kompyuter kuchi (lokal AI)'} />
               <Summary ok text={syncOn ? 'Xotira — kompyuterda + akkauntda' : 'Xotira — faqat kompyuterda'} />
             </ul>
+            {bridge()?.assistant && (
+              <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--tg-border)] px-4 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[14px] font-semibold">Ovozli yordamchi</p>
+                  <p className="mt-0.5 text-[12.5px] text-[var(--tg-text-3)]">Ismini aytsangiz javob beradi: ilova ochadi, eslatma qoʻyadi, namoz vaqtini aytadi.</p>
+                </div>
+                <button type="button" onClick={() => bridge().assistant.open('start')} data-testid="setup-assistant" className="rounded-xl border border-[var(--tg-border-strong)] px-4 py-2 text-[13.5px] font-semibold hover:bg-[var(--tg-hover-strong)]">
+                  Sozlash
+                </button>
+              </div>
+            )}
           </StepCard>
         )}
       </div>

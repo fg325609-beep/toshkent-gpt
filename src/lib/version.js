@@ -5,11 +5,19 @@
 // oynasida foydalanuvchiga ko'rsatiladi (page.jsx'da localStorage bilan
 // solishtirib, versiya oshgan bo'lsa avtomatik chiqadi).
 // ============================================================
-export const APP_VERSION = '3.3.0';
+export const APP_VERSION = '3.4.0';
 /** Shu versiyada «Nimalar yangilandi?» oynasi o'zi ochilmaydi (roʻyxat Sozlamalarda turadi). */
-export const QUIET_VERSION = '3.3.0';
+export const QUIET_VERSION = '3.4.0';
  
 export const CHANGELOG = [
+  {
+    version: '3.4.0',
+    items: [
+      '🎙 Kompyuter ilovasida ovozli yordamchi (1.4.0): ismini aytsangiz javob beradi, ismini oʻzingiz tanlaysiz',
+      '🖥 Aytgan ishingizni bajaradi: ilova va saytlarni ochadi, qidiradi, fayl va hujjatlar bilan ishlaydi',
+      '⏰ Oʻzi eslatadi: namoz vaqtlari, yozib qoʻygan ishlaringiz, telefonga qoʻngʻiroq, kun rejasi',
+    ],
+  },
   {
     version: '3.3.0',
     items: [

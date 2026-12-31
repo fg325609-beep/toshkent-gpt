@@ -71,6 +71,7 @@ export default function MaxfiylikSiyosatiPage() {
         <ul>
           <li><strong>Google</strong> — hisobga kirish; <strong>Google Gemini AI</strong> — suhbat, rasm, ovoz va fayl tahlili;</li>
           <li><strong>Anthropic (Claude AI)</strong> — Kod boʻlimidagi vazifalar va zaxira javoblar uchun; siz ruxsat bergan vazifada ekran rasmi ham AI’ga yuboriladi, lekin bizda saqlanmaydi;</li>
+          <li><strong>Ovozli yordamchi (kompyuter ilovasi)</strong> — faqat oʻzingiz yoqsangiz ishlaydi. Mikrofon ovozi kompyuteringizning oʻzida tekshiriladi; yordamchining ismi (yoki unga juda oʻxshash soʻz) aytilmaguncha hech narsa yuborilmaydi va saqlanmaydi. Ismidan keyingi gap tushunilishi uchun serverimiz orqali AI’ga yuboriladi va ovozi saqlanmaydi. Eslatmalaringiz kompyuteringizda saqlanadi; buyruqni tushunish va ovoz bilan aytish uchun ularning matni ham AI’ga yuborilishi mumkin;</li>
           <li><strong>Upstash (Redis)</strong> — maʼlumotlarni saqlash; <strong>Vercel</strong> — hosting va fayl ombori;</li>
           <li><strong>Payme, Click</strong> — onlayn toʻlovlar (ularning oʻz maxfiylik siyosatlari amal qiladi);</li>
           <li><strong>Telegram</strong> — botni ulasangiz, xabar almashish uchun;</li>

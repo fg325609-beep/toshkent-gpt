@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="uz">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'">
+<title>Yordamchi</title>
+<link rel="stylesheet" href="orb.css">
+<body data-view="dot">
+<main id="talk" hidden>
+  <div id="bubble" class="hit">
+    <p id="who"></p>
+    <p id="say" aria-live="polite"></p>
+    <div id="acts"></div>
+  </div>
+</main>
+<button id="orb" class="hit" type="button" aria-label="Yordamchi: sozlash va eslatmalar"><canvas id="cv" width="300" height="300"></canvas></button>
+<section id="panel" class="hit" hidden></section>
+<script src="orb.js"></script>
+</body>
+</html>

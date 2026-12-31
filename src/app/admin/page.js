@@ -775,7 +775,7 @@ function ErrorsSection() {
 const DEFAULT_APP_SETTINGS = {
   announcement: { text: '', level: 'info', link: '', until: null, enabled: false },
   maintenance: { enabled: false, message: '' },
-  features: { autoTools: true, followups: true, thinkingSummaries: true, clips: true, videoAi: true, imageGen: true, cloudSync: true, shareLinks: true, voiceClone: true, code: true, computer: true },
+  features: { autoTools: true, followups: true, thinkingSummaries: true, clips: true, videoAi: true, imageGen: true, cloudSync: true, shareLinks: true, voiceClone: true, code: true, computer: true, assistant: true },
   limits: { maxUploadMb: 5120 },
   ai: { code: 'claude', chat: 'gemini', ultra: 'fast' },
   voice: { packPrice: 50000, packCredits: 10, female: 'Kore', male: 'Charon' },
@@ -821,6 +821,7 @@ const FEATURE_OPTIONS = [
   { id: 'voiceClone', label: 'Ovoz klonlash (pullik)', hint: 'Foydalanuvchi oʻz ovozini klonlaydi — paket karta + chek orqali sotiladi' },
   { id: 'code', label: 'Kod boʻlimi', hint: 'Yozilgan ishni AI foydalanuvchining oʻz kompyuterida bajaradi (Pro, Max, Ultra)' },
   { id: 'computer', label: 'Kod boʻlimidagi suhbat', hint: 'Oʻchirilsa, Kod boʻlimi «vaqtincha yopiq» deb koʻrinadi' },
+  { id: 'assistant', label: 'Ovozli yordamchi', hint: 'Kompyuter ilovasida. Oʻchirilsa, faqat eslatma, namoz vaqti va oddiy buyruqlar ovozsiz ishlaydi' },
 ];
 
 /** Admin: ovoz klonlash holati (necha ovoz band, to'xtaganmi) — "Ovoz" bloki ichida. */

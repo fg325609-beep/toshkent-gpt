@@ -60,6 +60,7 @@ Ishlashi uchun kamida shular kerak (`.env.local`):
 |---|---|
 | `GEMINI_API_KEY` | Chat, rasm, ovoz va internetdan qidirish; Kod boʻlimi uchun zaxira |
 | `ANTHROPIC_API_KEY` | v3.3.0: Kod boʻlimining asosiy AI'si (Claude Haiku 5.5) va Chat uchun zaxira. Boʻlmasa Kod boʻlimi Gemini bilan ishlaydi |
+| `GEMINI_MODEL_ASSISTANT` | (ixtiyoriy) v3.4.0: ovozli yordamchi buyruqlarini tushunadigan model. Boʻlmasa `GEMINI_MODEL` |
 | `GOOGLE_CONNECT_CLIENT_ID`, `GOOGLE_CONNECT_CLIENT_SECRET` | v3.3.0: Gmail, Calendar, Drive'ni ulash. **Alohida** Google Cloud loyihasidan (kirish kaliti bilan bir xil boʻlmasin). Boʻlmasa bu xizmatlar koʻrinmaydi |
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `AUTH_SECRET` | Google orqali kirish (kirish majburiy — aks holda API'ni istalgan odam sarflashi mumkin) |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Tariflar, limitlar, profil, Telegram bogʻlash, admin. Bo'lmasa ham ishlaydi — hamma Lite, hech narsa saqlanmaydi |
@@ -149,6 +150,13 @@ Payme (`/api/billing/payme`, Merchant API JSON-RPC) va Click (`/api/billing/clic
 - **Ovozlar:** ayol — Dilzoda (standart), Laylo; erkak — Davronbek (standart), Akmal, Mirjalol, Farruh. Admin → «Ovoz (ElevenLabs)»: standart ovozlar, ID boʻyicha yangi ovoz qoʻshish, kutubxonadan qidirish va tinglab koʻrish, yashirish.
 - **Xarajat nazorati:** kesh (bir xil matn+ovoz — qayta pul toʻlanmaydi; Blob yoki Redis), matn uzunligi chegarasi, tarif boʻyicha kunlik limit (Lite 3 / Pro 20 / Max 40 / Ultra 80, admin oʻzgartiradi, foydalanuvchiga alohida limit), kunlik umumiy belgi chegarasi. Statistika: jami, bugun, foydalanuvchilar, belgilar, xatolar, taxminiy narx.
 - **Env:** `ELEVENLABS_API_KEY` (majburiy, faqat Vercel'da), `ELEVENLABS_VOICE_ID` (ixtiyoriy). Kalit hech qayerga (javob, log, mijoz kodi) chiqmaydi.
+
+### Ovozli yordamchi (v3.4.0, ilova 1.4.0)
+
+- **Ilova:** `desktop/agent/assistant.js` (boshqaruv), `assistant-core.js` (ism, vaqt va buyruqni tushunish), `namoz.js`, `reminders.js`, `calls-win.js`, `speech-model.js`; sahifalar — `desktop/assistant/` (`ear` — yashirin quloq, `orb` — ekran chetidagi sharcha va panel).
+- **Nutq modeli:** `vosk-model-small-uz-0.22` (Apache 2.0, alphacephei.com), `vosk-browser` bilan kompyuterning oʻzida ishlaydi. Yigʻish paytida `desktop/scripts/before-pack.js` uni SHA-256 bilan yuklab, oʻrnatish fayliga soladi; boʻlmasa ilova birinchi yoqilganda yuklaydi.
+- **Server:** `/api/assistant` (holat), `/api/assistant/listen` (buyruqni tushunish), `/api/assistant/say` (ovoz), ishchi oyna `/desktop/yordamchi` — Kod boʻlimi agenti. Oʻchirish: admin panel → «Ovozli yordamchi».
+- **Namoz vaqtlari** internetsiz hisoblanadi va eʼlon qilingan jadvallar bilan solishtirilgan (`desktop/test/v14.mjs`, farq 1 daqiqagacha).
 
 ### Kompyuter kuchi, xotira va xavfsizlik (v3.1.0)
 - **Lokal AI** (`desktop/agent/localai.js`, ilova 1.1.0): kompyuter quvvatiga qarab reja — kuchli (videokarta ≥ 8 GB yoki Apple M + 16 GB) — Qwen3 8B; oʻrtacha — Qwen3 4B; rasm — SD-Turbo (RAM ≥ 8 GB); kuchsiz — bulut. Dastur: llama.cpp `b13400`, stable-diffusion.cpp `master-1257-9496c7b`; modellar Hugging Face'dan **qatʼiy versiya + SHA-256** bilan yuklanadi (faqat github.com / huggingface.co, HTTPS, qolgan joyidan davom etadi). Server `127.0.0.1` da, tasodifiy kalit bilan — tarmoqdagi boshqa kompyuterlar ulana olmaydi. Code (`Kompyuterda / Bulutda`) va chatdagi `/rasm` kompyuterda bajariladi, ishlamasa — avtomatik bulutga oʻtadi. Kompyuterda bajarilgan ish limitdan olinmaydi (admin statistikasida «Kompyuter (lokal AI)» kanali, matnsiz).

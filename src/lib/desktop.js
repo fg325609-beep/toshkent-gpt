@@ -53,6 +53,20 @@ export async function latestDesktopRelease() {
     for (const [key, f] of Object.entries(DESKTOP_FILES)) {
       if (assets[f.file]) files[key] = { url: process.env.NEXT_PUBLIC_DESKTOP_DOWNLOAD_BASE ? downloadUrl(key) : assets[f.file].url, sizeMB: Math.round(assets[f.file].size / 1048576) };
     }
+    // v3.4.0: oxirgi relizda biror tizimning fayli bo'lmasa (masalan, GitHub'da Mac serveri yetishmay qolgan) —
+    // o'sha tizim uchun undan oldingi relizdagi fayl beriladi, havola "topilmadi" bo'lib qolmaydi.
+    if (Object.keys(DESKTOP_FILES).some((k) => !files[k]) && !process.env.NEXT_PUBLIC_DESKTOP_DOWNLOAD_BASE) {
+      const older = await fetch(`${api}/repos/${DESKTOP_REPO}/releases?per_page=10`, { headers: { accept: 'application/vnd.github+json', 'user-agent': 'toshkentgpt-site' }, next: { revalidate: 600 } })
+        .then((r) => (r.ok ? r.json() : []))
+        .catch(() => []);
+      for (const rel of Array.isArray(older) ? older : []) {
+        if (rel.draft || rel.prerelease || !/^desktop-v/i.test(rel.tag_name || '')) continue;
+        for (const [key, f] of Object.entries(DESKTOP_FILES)) {
+          const a = files[key] ? null : (rel.assets || []).find((x) => x.name === f.file);
+          if (a) files[key] = { url: a.browser_download_url, sizeMB: Math.round(a.size / 1048576) };
+        }
+      }
+    }
     return { status: 'ok', version, publishedAt: j.published_at || null, files };
   } catch {
     return { status: 'unknown' };

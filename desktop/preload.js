@@ -51,6 +51,22 @@ contextBridge.exposeInMainWorld('tgDesktop', {
     ipcRenderer.on('tg:stopped', l);
     return () => ipcRenderer.removeListener('tg:stopped', l);
   },
+  /** v1.4.0: ovozli yordamchi. task/answer/stop va report — faqat uning yashirin ishchi oynasida ishlaydi. */
+  assistant: {
+    status: () => ipcRenderer.invoke('tg:assistant:status'),
+    open: (tab) => ipcRenderer.invoke('tg:assistant:open', tab),
+    report: (r) => ipcRenderer.send('tg:assistant:report', r),
+    on: (type, cb) => {
+      if (!['task', 'answer', 'stop'].includes(type)) return () => {};
+      const l = (_e, d) => {
+        try {
+          cb(d || {});
+        } catch {}
+      };
+      ipcRenderer.on(`tg:assistant:${type}`, l);
+      return () => ipcRenderer.removeListener(`tg:assistant:${type}`, l);
+    },
+  },
   open: (what) => ipcRenderer.invoke('tg:open', what),
   openExternal: (url) => ipcRenderer.invoke('tg:open-external', url),
 

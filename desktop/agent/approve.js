@@ -15,7 +15,7 @@ const os = require('node:os');
 
 const MAX_DETAIL = 2600;
 
-function createApprover({ dialog, shell, getWindow, isTest, reviewDir }) {
+function createApprover({ dialog, shell, getWindow, isTest, reviewDir, onAsk }) {
   async function openFull(text) {
     fs.mkdirSync(reviewDir, { recursive: true });
     const f = path.join(reviewDir, `korib-chiqish-${Date.now()}.txt`);
@@ -51,6 +51,9 @@ function createApprover({ dialog, shell, getWindow, isTest, reviewDir }) {
       return { approved: answer.startsWith('yes') || answer === 'slow', remember: answer === 'yes-remember' && Boolean(req.remember) };
     }
 
+    try {
+      onAsk?.(req); // v1.4.0: ish ovoz bilan topshirilgan bo'lsa — «ekranda ruxsat so'rayapman» deb aytiladi
+    } catch {}
     const win = getWindow();
     if (win && !win.isDestroyed()) {
       if (win.isMinimized()) win.restore();

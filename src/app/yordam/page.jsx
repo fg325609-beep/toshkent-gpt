@@ -30,6 +30,10 @@ const FAQ = [
     a: 'Agent — kompyuteringizda jadval boʻyicha oʻzi ishlaydigan kichik dastur: masalan har kuni 21:00 da hujjatlarning zaxira nusxasini oladi yoki har soatda diskdagi boʻsh joyni tekshiradi. ToshkentGPT yopiq boʻlsa ham ishlaydi (Windows Task Scheduler, macOS launchd, Linux cron). Code → chapdagi «Kompyuterim va agentlar» oynasida har birini sinab koʻrish yoki bir bosishda oʻchirish mumkin.',
   },
   {
+    q: 'Ovozli yordamchini qanday yoqaman?',
+    a: 'Kompyuter ilovasida (1.4.0 va undan yangi): Koʻrinish → «Ovozli yordamchi». Mikrofonni yoqasiz, unga ism qoʻyasiz va ismini uch marta aytib oʻrgatasiz. Keyin «ismi, telegramni och» yoki «ismi, soat beshda ukamga telefon qilishni eslat» deb ayting. Oddiy buyruqlar, eslatmalar va namoz vaqtlari hammaga ochiq, katta ishlar uchun Pro kerak. Istalgan payt ekran chetidagi sharchani bosib oʻchirasiz.',
+  },
+  {
     q: 'Telefonga ilova bormi?',
     a: 'Android uchun Play Market versiyasi tayyorlanmoqda. Hozircha telefonda toshkentgpt.uz ni oching: Android’da Chrome → ⋮ → «Ilovani oʻrnatish», iPhone’da Safari → «Ulashish» → «Bosh ekranga». Ilova kabi alohida belgi bilan ochiladi. Kompyuter rejimi faqat kompyuter ilovasida ishlaydi.',
   },
