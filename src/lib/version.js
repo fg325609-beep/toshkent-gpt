@@ -5,11 +5,15 @@
 // oynasida foydalanuvchiga ko'rsatiladi (page.jsx'da localStorage bilan
 // solishtirib, versiya oshgan bo'lsa avtomatik chiqadi).
 // ============================================================
-export const APP_VERSION = '3.4.1';
+export const APP_VERSION = '3.4.2';
 /** Shu versiyada «Nimalar yangilandi?» oynasi o'zi ochilmaydi (roʻyxat Sozlamalarda turadi). */
-export const QUIET_VERSION = '3.4.1';
+export const QUIET_VERSION = '3.4.2';
  
 export const CHANGELOG = [
+  {
+    version: '3.4.2',
+    items: ['✨ Ekrandagi yordamchi endi ToshkentGPT logotipi bilan (ilova 1.4.2)'],
+  },
   {
     version: '3.4.1',
     items: [

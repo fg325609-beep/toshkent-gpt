@@ -1,7 +1,7 @@
 {
   "name": "toshkentgpt-desktop",
   "productName": "ToshkentGPT",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "description": "ToshkentGPT — kompyuter ilovasi: Chat, Code va kompyuter yordamchisi (har bir amal ruxsat bilan)",
   "main": "main.js",
   "desktopName": "toshkentgpt.desktop",

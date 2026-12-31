@@ -61,9 +61,40 @@ const DEEP = [23, 96, 91];
 const GOLD = [237, 184, 76];
 const AMBER = [176, 108, 28];
 
+// Logotip ilovaning o'z belgisidan olinadi (assets/icon.png). Doira ichida aniq ko'rinishi uchun
+// har o'lchamga sifatli kichraytirib olamiz: brauzerning tez usuli mayda joylarda donador qiladi.
+let logo = null;
+let logoPx = 0;
+let logoFile = null;
+async function takeLogo(px) {
+  try {
+    logoFile ||= fetch('logo.png')
+      .then((x) => (x.ok ? x.blob() : Promise.reject(new Error(String(x.status)))))
+      .then((x) => createImageBitmap(x));
+    const full = await logoFile;
+    // Rasmda doira ostida ingichka bo'sh joy bor (256 dan 3 piksel) — kesib tashlaymiz.
+    const bmp = await createImageBitmap(full, 0, 0, full.width, Math.round(full.height * 0.988), { resizeWidth: px, resizeHeight: px, resizeQuality: 'high' });
+    if (px !== logoPx) return bmp.close();
+    logo?.close();
+    logo = bmp;
+    kick();
+  } catch {
+    // Yuklanmasa — yashil doira o'zi qoladi; keyingi safar yana uriniladi.
+    logoFile = null;
+  }
+}
+/** Tuval o'lchamini ekrandagi haqiqiy piksellarga moslaydi (125–150% masshtabda ham tiniq). */
+function fit() {
+  const px = Math.max(60, Math.round(cv.clientWidth * (window.devicePixelRatio || 1)));
+  if (cv.width !== px) cv.width = cv.height = px;
+  const want = Math.round(px * (px / (window.devicePixelRatio || 1) > 100 ? 0.6 : 0.72));
+  if (want !== logoPx) takeLogo((logoPx = want));
+}
+
 function draw() {
   const st = S?.state || 'off';
   const active = ['listen', 'think', 'work', 'speak'].includes(st);
+  fit();
   const w = cv.width;
   const c = w / 2;
   const small = S?.view === 'dot';
@@ -74,43 +105,63 @@ function draw() {
   T += (st === 'think' ? 0.075 : 0.03) + level * 0.09;
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, w, w);
-  const base = w * (small ? 0.27 : 0.2) * (1 + Math.sin(T * 0.8) * 0.018);
-  const r = base * (1 + (calm ? 0.25 : 0.62) * level);
+  // Kichik joylarda (ekran cheti, panel boshi) logotip yirik, faqat atrofidagi nur o'ynaydi.
+  const tight = small || (S?.view === 'panel' && setup !== 'teach');
+  const base = w * (tight ? 0.35 : 0.25) * (1 + Math.sin(T * 0.8) * 0.014);
+  const r = base * (1 + (calm ? 0.12 : tight ? 0.1 : 0.4) * level);
   const off = st === 'off' || S?.micError;
   const hi = off ? 'rgb(120,134,130)' : mixC(TEAL, GOLD, mix);
   const lo = off ? 'rgb(52,62,60)' : mixC(DEEP, AMBER, mix);
 
-  const halo = g.createRadialGradient(c, c, r * 0.6, c, c, Math.min(c, r * 2.25));
+  const halo = g.createRadialGradient(c, c, r * 0.8, c, c, Math.min(c, r * 1.9));
   halo.addColorStop(0, hi);
   halo.addColorStop(1, 'rgba(0,0,0,0)');
-  g.globalAlpha = active ? 0.2 + level * 0.28 : 0.12;
+  g.globalAlpha = active ? 0.24 + level * 0.3 : 0.16;
   g.fillStyle = halo;
   g.fillRect(0, 0, w, w);
 
-  const wob = calm ? 0.02 : (active ? 0.055 : 0.03) + level * 0.2;
-  blob(c, c, r * 1.2, wob * 1.5, T, hi, 0.22);
-  blob(c, c, r * 1.09, wob * 1.2, -T * 1.2 + 2, hi, 0.34);
-  const body = g.createRadialGradient(c - r * 0.35, c - r * 0.42, r * 0.1, c, c, r * 1.15);
-  body.addColorStop(0, off ? 'rgb(170,182,178)' : mixC([206, 247, 240], [255, 236, 190], mix));
-  body.addColorStop(0.38, hi);
-  body.addColorStop(1, lo);
-  blob(c, c, r, wob, T * 1.1 + 4, body, 1);
+  const wob = calm ? 0.015 : (active ? 0.045 : 0.02) + level * (tight ? 0.08 : 0.17);
+  blob(c, c, r * 1.17, wob * 1.3, T, hi, active ? 0.3 : 0.16);
+  blob(c, c, r * 1.08, wob, -T * 1.2 + 2, hi, active ? 0.5 : 0.3);
+
+  // ToshkentGPT logotipi. Mikrofon ishlamayotganda — kulrang.
+  g.globalAlpha = 1;
+  g.save();
+  g.beginPath();
+  g.arc(c, c, r, 0, Math.PI * 2);
+  g.clip();
+  g.fillStyle = lo;
+  g.fillRect(c - r, c - r, r * 2, r * 2);
+  if (logo) {
+    if (off) g.filter = 'grayscale(1) brightness(.72)';
+    g.drawImage(logo, c - r, c - r, r * 2, r * 2);
+  }
+  g.restore();
+
   if (st === 'think' || st === 'work') {
-    g.globalAlpha = 0.95;
     g.strokeStyle = '#fff';
-    g.lineWidth = w * 0.013;
+    g.lineWidth = w * 0.02;
     g.lineCap = 'round';
     g.beginPath();
-    g.arc(c, c, r * 0.62, T * 2.2, T * 2.2 + 1.7);
+    g.arc(c, c, r * 1.1, T * 2.2, T * 2.2 + 1.7);
     g.stroke();
   }
-  if (S?.hint === 'call' || (S?.quietUntil && small)) {
-    g.globalAlpha = 1;
+  const badge = S?.hint === 'call' ? '☎' : S?.quietUntil && small ? '–' : '';
+  if (badge) {
+    const b = r * 0.36;
+    const at = r * 0.74;
+    g.fillStyle = '#0d1312';
+    g.strokeStyle = hi;
+    g.lineWidth = Math.max(1, w * 0.012);
+    g.beginPath();
+    g.arc(c + at, c + at, b, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
     g.fillStyle = '#fff';
-    g.font = `600 ${Math.round(r * 0.8)}px system-ui`;
+    g.font = `600 ${Math.round(b * 1.25)}px system-ui`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText(S.hint === 'call' ? '☎' : '–', c, c + r * 0.05);
+    g.fillText(badge, c + at, c + at + b * 0.06);
   }
   g.globalAlpha = 1;
   // Kutish holatida protsessorni band qilmaymiz: bitta kadr chiziladi va to'xtaydi.
@@ -119,6 +170,7 @@ function draw() {
 const kick = () => {
   if (!raf) raf = requestAnimationFrame(draw);
 };
+addEventListener('resize', kick); // boshqa ekranga o'tganda masshtab o'zgaradi
 
 // ---------------- Ovoz ----------------
 let ac = null;

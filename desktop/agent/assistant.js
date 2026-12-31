@@ -30,7 +30,7 @@ const FOLLOW_MS = 6000;
 const LISTEN_MS = 8000;
 const PANEL = { width: 384, height: 600 };
 const TALK = { width: 420, height: 190 };
-const DOT = { width: 60, height: 60 };
+const DOT = { width: 80, height: 80 };
 
 const DEFAULTS = {
   on: false, invited: false, name: core.DEFAULT_NAME, heard: [], voice: 'female', side: 'right', y: 0.62, dot: true, autostart: true, hotkey: true, mic: '', out: '',
@@ -1473,6 +1473,7 @@ function createAssistant(o) {
     if (u.hostname !== HOST) return new Response('', { status: 404 });
     const headers = (type) => ({ 'content-type': `${type}; charset=utf-8`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
     if (FILES[name]) return new Response(fs.readFileSync(path.join(__dirname, '..', 'assistant', name)), { headers: headers(FILES[name]) });
+    if (name === 'logo.png') return new Response(fs.readFileSync(path.join(__dirname, '..', 'assets', 'icon.png')), { headers: { 'content-type': 'image/png' } });
     if (name === 'vosk.js') return new Response(fs.readFileSync(require.resolve('vosk-browser/dist/vosk.js')), { headers: headers('text/javascript') });
     if (name === speechModel.MODEL.file && modelFile) return new Response(fs.readFileSync(modelFile), { headers: { 'content-type': 'application/gzip' } });
     return new Response('', { status: 404 });

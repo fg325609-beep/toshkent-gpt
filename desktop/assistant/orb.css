@@ -22,12 +22,12 @@ button { cursor: pointer; border: 0; background: none; }
 /* ---------- Sharcha ---------- */
 #orb { position: absolute; padding: 0; border-radius: 50%; }
 #cv { display: block; width: 100%; height: 100%; }
-[data-view="dot"] #orb { right: 4px; top: 4px; width: 52px; height: 52px; opacity: .72; transition: opacity .2s; }
-[data-view="dot"][data-side="left"] #orb { right: auto; left: 4px; }
+[data-view="dot"] #orb { right: 2px; top: 2px; width: 76px; height: 76px; opacity: .94; transition: opacity .2s; }
+[data-view="dot"][data-side="left"] #orb { right: auto; left: 2px; }
 [data-view="dot"] #orb:hover { opacity: 1; }
 [data-view="talk"] #orb { right: 0; top: 20px; width: 150px; height: 150px; }
 [data-view="talk"][data-side="left"] #orb { right: auto; left: 0; }
-[data-view="panel"] #orb { left: 14px; top: 10px; width: 76px; height: 76px; z-index: 2; }
+[data-view="panel"] #orb { left: 12px; top: 9px; width: 80px; height: 80px; z-index: 2; }
 
 /* Ism o'rgatishda sharcha katta: ovozga qanday javob berayotgani ko'rinib turadi. */
 [data-setup="teach"] #orb { left: 50%; top: 290px; width: 220px; height: 220px; margin-left: -110px; pointer-events: none; }

@@ -151,12 +151,13 @@ Payme (`/api/billing/payme`, Merchant API JSON-RPC) va Click (`/api/billing/clic
 - **Xarajat nazorati:** kesh (bir xil matn+ovoz — qayta pul toʻlanmaydi; Blob yoki Redis), matn uzunligi chegarasi, tarif boʻyicha kunlik limit (Lite 3 / Pro 20 / Max 40 / Ultra 80, admin oʻzgartiradi, foydalanuvchiga alohida limit), kunlik umumiy belgi chegarasi. Statistika: jami, bugun, foydalanuvchilar, belgilar, xatolar, taxminiy narx.
 - **Env:** `ELEVENLABS_API_KEY` (majburiy, faqat Vercel'da), `ELEVENLABS_VOICE_ID` (ixtiyoriy). Kalit hech qayerga (javob, log, mijoz kodi) chiqmaydi.
 
-### Ovozli yordamchi (v3.4.0–3.4.1, ilova 1.4.1)
+### Ovozli yordamchi (v3.4.0–3.4.2, ilova 1.4.2)
 
 - **Ilova:** `desktop/agent/assistant.js` (boshqaruv), `assistant-core.js` (ism, vaqt va buyruqni tushunish), `namoz.js`, `reminders.js`, `calls-win.js`, `speech-model.js`; sahifalar — `desktop/assistant/` (`ear` — yashirin quloq, `orb` — ekran chetidagi sharcha va panel).
 - **Nutq modeli:** `vosk-model-small-uz-0.22` (Apache 2.0, alphacephei.com), `vosk-browser` bilan kompyuterning oʻzida ishlaydi. Yigʻish paytida `desktop/scripts/before-pack.js` uni SHA-256 bilan yuklab, oʻrnatish fayliga soladi; boʻlmasa ilova birinchi yoqilganda yuklaydi.
 - **Server:** `/api/assistant` (holat), `/api/assistant/listen` (buyruqni tushunish), `/api/assistant/say` (ovoz), ishchi oyna `/desktop/yordamchi` — Kod boʻlimi agenti. Oʻchirish: admin panel → «Ovozli yordamchi».
 - **Ovoz (v3.4.1, ilova 1.4.1):** Google ovoz modellarining chegarasi past (loyihaga daqiqasiga ~10, kuniga ~100 soʻrov, har model alohida). Shuning uchun: umumiy gaplar serverda bir marta tayyorlanadi va hammaga keshdan beriladi (`tg:say:*`), oldindan tayyorlash butun sayt boʻyicha 12 soniyada bitta va kuniga 40 tagacha (`ahead`), chegara tugasa — ElevenLabs (`ELEVENLABS_API_KEY` boʻlsa), u ham boʻlmasa ilova kompyuterdagi ruscha yoki turkcha ovozda oʻqiydi (`forLocalVoice`). Hech biri boʻlmasa ilova «Gapiryapman» demaydi, sababini yozadi (`voiceErr`). Sozlash → «Ovozni sinash» va «Karnay». Testlar: `desktop/test/v141.mjs`.
+- **Sharcha** (`desktop/assistant/orb.js`): ichida ToshkentGPT logotipi (`desktop/assets/icon.png`), atrofidagi nur ovozga qarab oʻynaydi: yashil — tinglayapti, tilla — gapiryapti, aylanuvchi chiziq — ishlayapti, kulrang — mikrofon ishlamayapti.
 - **Namoz vaqtlari** internetsiz hisoblanadi va eʼlon qilingan jadvallar bilan solishtirilgan (`desktop/test/v14.mjs`, farq 1 daqiqagacha).
 
 ### Kompyuter kuchi, xotira va xavfsizlik (v3.1.0)
