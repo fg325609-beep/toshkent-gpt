@@ -25,7 +25,7 @@ const SECTIONS = [
 
 export default function MaxfiylikSiyosatiPage() {
   return (
-    <PageShell title="Maxfiylik siyosati" subtitle="Oxirgi yangilanish: 2026-yil dekabr" back="/sozlamalar">
+    <PageShell title="Maxfiylik siyosati" subtitle="Oxirgi yangilanish: 2027-yil yanvar" back="/sozlamalar">
       <PageHero
         icon={ShieldCheck} icon3d="himoya"
         tone="lime"
@@ -72,6 +72,8 @@ export default function MaxfiylikSiyosatiPage() {
           <li><strong>Google</strong> — hisobga kirish; <strong>Google Gemini AI</strong> — suhbat, rasm, ovoz va fayl tahlili;</li>
           <li><strong>Anthropic (Claude AI)</strong> — Kod boʻlimidagi vazifalar va zaxira javoblar uchun; siz ruxsat bergan vazifada ekran rasmi ham AI’ga yuboriladi, lekin bizda saqlanmaydi;</li>
           <li><strong>Ovozli yordamchi (kompyuter ilovasi)</strong> — faqat oʻzingiz yoqsangiz ishlaydi. Mikrofon ovozi kompyuteringizning oʻzida tekshiriladi; yordamchining ismi (yoki unga juda oʻxshash soʻz) aytilmaguncha hech narsa yuborilmaydi va saqlanmaydi. Ismidan keyingi gap tushunilishi uchun serverimiz orqali AI’ga yuboriladi va ovozi saqlanmaydi. Eslatmalaringiz kompyuteringizda saqlanadi; buyruqni tushunish va ovoz bilan aytish uchun ularning matni ham AI’ga yuborilishi mumkin;</li>
+          <li><strong>Kiruvchi xabarlarni ovoz bilan aytib berish (kompyuter ilovasi, ixtiyoriy)</strong> — yoqilsa, Telegram, WhatsApp, Viber, Instagram, Messenger, imo va SMS’dan kelgan bildirishnomalarni (kimdan va matnini) operatsion tizimning oʻz bildirishnoma roʻyxatidan oʻqiydi. Bularning barchasi faqat kompyuteringizning oʻzida, xotirada ishlanadi — bizning serverga yoki AI’ga yuborilmaydi; diskka faqat kunlik «nechta xabar kelgani» soni saqlanadi (matni emas). Telefon raqamlarining faqat oxirgi 4 ta raqami aytiladi. Xabarga javob yozish soʻralsa, buning uchun AI ishlatilsa, matn AI’ga yuboriladi — bu haqida har safar ruxsat soʻraladi;</li>
+          <li><strong>Ekrandagi matnni oʻqish (kompyuter ilovasi, ixtiyoriy)</strong> — ovozli buyruq bilan soʻralgandagina, operatsion tizimning oʻz vositalari orqali ekrandagi matnni oʻqiydi (parol maydonlari hech qachon oʻqilmaydi). Bu butunlay kompyuteringizning oʻzida ishlaydi — hech qayerga, hatto bizning serverga ham yuborilmaydi;</li>
           <li><strong>Upstash (Redis)</strong> — maʼlumotlarni saqlash; <strong>Vercel</strong> — hosting va fayl ombori;</li>
           <li><strong>Payme, Click</strong> — onlayn toʻlovlar (ularning oʻz maxfiylik siyosatlari amal qiladi);</li>
           <li><strong>Telegram</strong> — botni ulasangiz, xabar almashish uchun;</li>
