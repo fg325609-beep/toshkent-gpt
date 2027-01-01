@@ -30,6 +30,16 @@ contextBridge.exposeInMainWorld('tgDesktop', {
   isDesktop: true,
   apiVersion: 2,
   info: () => ipcRenderer.invoke('tg:info'),
+  // v1.6.0: ilovaning yangi versiyasi: { state: off|idle|checking|downloading|ready|installing|manual, version, percent }
+  update: {
+    get: () => ipcRenderer.invoke('tg:update:get'),
+    install: () => ipcRenderer.invoke('tg:update:install'),
+    on: (fn) => {
+      const l = (_e, s) => typeof fn === 'function' && fn({ state: String(s?.state || ''), version: String(s?.version || ''), percent: Number(s?.percent) || 0 });
+      ipcRenderer.on('tg:update', l);
+      return () => ipcRenderer.removeListener('tg:update', l);
+    },
+  },
   tool: (req) => ipcRenderer.invoke('tg:tool', req),
   cancel: (taskId) => ipcRenderer.invoke('tg:cancel', taskId),
   agents: {

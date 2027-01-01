@@ -1,5 +1,5 @@
 import { auth } from '@/auth';
-import { getUserState, resolveEffectivePlan, getUsageWindow, activePaidPlan } from '../_lib/user-plan';
+import { getUserState, resolveEffectivePlan, getUsageWindow, activePaidPlan, trialAvailable } from '../_lib/user-plan';
 
 // ============================================================
 // Foydalanuvchining HOZIRGI tarif holatini (xabar sarflamasdan) o'qish uchun.
@@ -13,7 +13,7 @@ export async function GET() {
   if (!email) return Response.json(null);
 
   const userState = await getUserState(email);
-  const { plan, mode } = resolveEffectivePlan(userState);
+  const { plan, mode, expired = null } = resolveEffectivePlan(userState);
   const cooldownHours = mode === 'trial' ? plan.trial?.cooldownHours : undefined;
   const limit = mode === 'trial' ? plan.trial.limit : plan.dailyLimit;
   const win = getUsageWindow(userState, cooldownHours);
@@ -29,5 +29,8 @@ export async function GET() {
     // v3.0.0: faol pullik tarif (pastroq tarifni to'sish, "uzaytirish" tugmasi uchun)
     paidPlan: activePaidPlan(userState).id,
     expiresAt: activePaidPlan(userState).expiresAt,
+    // v3.6.0: muddati tugagan tarif { id, name, at } va bepul sinov tugmasi kerakmi
+    expired,
+    trialAvailable: trialAvailable(userState),
   });
 }

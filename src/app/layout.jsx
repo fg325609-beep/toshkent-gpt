@@ -2,6 +2,7 @@ import { Geist, Geist_Mono, Bricolage_Grotesque } from "next/font/google";
 import "./globals.css";
 import RegisterSW from "./register-sw";
 import AuthSessionProvider from "./session-provider";
+import PlanWatch from "@/components/PlanWatch";
 import ToastContainer from "@/components/ToastContainer";
 import { RevealReady } from "@/components/fx/reveal";
  
@@ -160,7 +161,10 @@ export default function RootLayout({ children }) {
             }),
           }}
         />
-        <AuthSessionProvider>{children}</AuthSessionProvider>
+        <AuthSessionProvider>
+          {children}
+          <PlanWatch />
+        </AuthSessionProvider>
         <RevealReady />
         <ToastContainer />
         <RegisterSW />

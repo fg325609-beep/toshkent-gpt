@@ -29,6 +29,8 @@ import {
 } from 'lucide-react';
 import { formatTime } from '@/lib/format';
 import { APP_VERSION } from '@/lib/version';
+import AppUpdate from '@/components/desktop/AppUpdate';
+import { daysLeft, untilText, uzDay } from '@/lib/plan-date';
 import { COMMANDS } from '@/lib/commands';
 import BrandMark, { BrandWordmark } from './BrandMark';
 
@@ -384,11 +386,19 @@ export default function Sidebar({
                   }}
                 />
               </div>
+              {planInfo.paidPlan === planInfo.id && planInfo.expiresAt && (
+                <p className={`mt-1 text-[10px] ${daysLeft(planInfo.expiresAt) <= 2 ? 'font-semibold text-[var(--tg-gold)]' : 'text-[var(--tg-text-4)]'}`} data-testid="plan-until">
+                  {untilText(planInfo.expiresAt)}
+                </p>
+              )}
+              {planInfo.expired && <p className="mt-1 text-[10px] text-[var(--tg-text-4)]">{planInfo.expired.name} muddati {uzDay(planInfo.expired.at)} kuni tugagan</p>}
               {planInfo.resetAt && planInfo.remaining <= 3 && (
                 <p className="mt-1 text-[10px] text-[var(--tg-text-4)]">Soat {formatTime(planInfo.resetAt)}da yangilanadi</p>
               )}
             </Link>
           )}
+
+          <AppUpdate className="mb-1 flex w-full items-center gap-2.5 rounded-lg border border-[var(--tg-border)] bg-[var(--tg-hover)] px-2.5 py-2 text-left text-xs font-semibold text-[var(--tg-text-1)] transition hover:border-[var(--tg-border-strong)]" />
 
           {NAV_LINKS.map((item, i) => {
             const Icon = item.icon;

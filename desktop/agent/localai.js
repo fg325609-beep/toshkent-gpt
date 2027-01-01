@@ -682,7 +682,7 @@ function createLocalAI({ dataDir, emit = () => {}, platform = process.platform, 
     await stopText();
   }
 
-  return { status, install, cancelInstall, remove, chat, image, hardware, shutdown, _internal: { ensureText, stopText, get text() { return text; } } };
+  return { isBusy: () => Boolean(installing) || imageJobs.size > 0, status, install, cancelInstall, remove, chat, image, hardware, shutdown, _internal: { ensureText, stopText, get text() { return text; } } };
 }
 
 module.exports = { createLocalAI, detectHardware, planFor, runtimeVariant, RUNTIMES, MODELS };

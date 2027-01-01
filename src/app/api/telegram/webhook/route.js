@@ -1,7 +1,7 @@
 import { GoogleGenAI } from '@google/genai';
 import { extractText, getDocumentProxy } from 'unpdf';
 import { getRedis } from '../../_lib/redis';
-import { getUserState, resolveEffectivePlan, getUsageWindow, incrementUsage } from '../../_lib/user-plan';
+import { getUserState, resolveEffectivePlan, getUsageWindow, incrementUsage, expiredNote } from '../../_lib/user-plan';
 import { getUserProfile, mergeUserProfile } from '../../_lib/user-profile';
 import { touchUser } from '../../_lib/admin';
 import {
@@ -383,6 +383,7 @@ export async function POST(req) {
     if (userState.planExpiresAt && new Date(userState.planExpiresAt) > new Date()) {
       lines.push(`📅 Tarif muddati: ${formatDate(userState.planExpiresAt)} gacha`);
     }
+    if (effectivePlan.expired) lines.push(`⏳ ${expiredNote(effectivePlan).trim()}`);
     lines.push(`\nTarifni oshirish: ${SITE_URL}/tariflar`);
     if (starsEnabled(settings)) {
       await sendTelegramText(chatId, lines.join('\n'), [[{ text: '⭐ Tarifni Stars bilan oshirish', callback_data: 'stars:menu' }]]);
@@ -394,7 +395,7 @@ export async function POST(req) {
 
   if (win.count >= usageLimit) {
     const unlockLabel = win.unlockAt ? ` Soat ${formatTime(win.unlockAt)}da yana ishlata olasiz.` : ' Ertaga davom eting yoki tarifni oshiring.';
-    const limitText = `"${plan.name}" limitiga (${usageLimit} xabar) yetdingiz.${unlockLabel}`;
+    const limitText = `${expiredNote(effectivePlan)}"${plan.name}" limitiga (${usageLimit} xabar) yetdingiz.${unlockLabel}`;
     if (starsEnabled(settings)) {
       await sendTelegramText(chatId, limitText, [[{ text: '⭐ Tarifni Stars bilan oshirish', callback_data: 'stars:menu' }]]);
     } else {

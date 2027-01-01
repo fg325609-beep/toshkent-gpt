@@ -20,14 +20,6 @@ import { useVoiceBridge } from './useVoiceBridge';
 // har qanday ish foydalanuvchining o'z kompyuterida bajariladi.
 // ============================================================
 
-/** a versiya b dan yangimi? ("1.3.0" > "1.2.0") */
-function newer(a, b) {
-  const x = String(a || '0').split('.').map((n) => parseInt(n, 10) || 0);
-  const y = String(b || '0').split('.').map((n) => parseInt(n, 10) || 0);
-  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
-  return false;
-}
-
 const RAIL_KEY = 'tg-rail-open';
 const ENGINE_KEY = 'tg-code-engine';
 
@@ -44,7 +36,7 @@ const writeLS = (k, v) => {
   } catch {}
 };
 
-export default function CodeChat({ user, access, desktop, onUsage, latestApp = '', voice = false }) {
+export default function CodeChat({ user, access, desktop, onUsage, voice = false }) {
   const [input, setInput] = useState('');
   const [railOpen, setRailOpen] = useState(true);
   const [mobileRail, setMobileRail] = useState(false);
@@ -194,7 +186,6 @@ export default function CodeChat({ user, access, desktop, onUsage, latestApp = '
         running={running}
         access={access}
         desktop={desktop}
-        updateTo={desktop && newer(latestApp, desktop.version) ? latestApp : ''}
         services={Boolean(access?.services)}
         onClose={() => setMobileRail(false)}
         onCollapse={() => toggleRail(false)}

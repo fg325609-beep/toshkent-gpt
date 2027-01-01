@@ -1960,7 +1960,10 @@ function createAssistant(o) {
   }
 
   return {
-    init, shutdown, serve, openPanel, wake, turnOff, onWorkerReport, onPermission, isOn: () => cfg.on, get config() { return cfg; }, isBusy: () => Boolean(task), workerContents: () => (alive(worker) ? worker.webContents : null),
+    init, shutdown, serve, openPanel, wake, turnOff, onWorkerReport, onPermission, isOn: () => cfg.on, get config() { return cfg; }, isBusy: () => Boolean(task),
+    // Yangilash uchun: hozir gaplashyaptimi, o'qiyaptimi yoki panel ochiqmi
+    isActive: () => Boolean(task || enroll || ['listen', 'think', 'speak'].includes(state) || (reader && !reader.paused) || view === 'panel' || queue.length),
+    workerContents: () => (alive(worker) ? worker.webContents : null),
     startFocus: (min) => startFocus(min), endFocus: () => endFocus(true), toggleQuiet: (min) => ((quietUntil = min ? Date.now() + min * 60e3 : 0), push()), enable: () => openPanel('start'), snapshot, _test: { handle, exec, say, plan, announce, reminders, briefText, setCfg: saveCfg, onMessage, inbox, evening, dayText, readAloud, reader: () => reader },
   };
 }

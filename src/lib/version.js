@@ -5,11 +5,18 @@
 // oynasida foydalanuvchiga ko'rsatiladi (page.jsx'da localStorage bilan
 // solishtirib, versiya oshgan bo'lsa avtomatik chiqadi).
 // ============================================================
-export const APP_VERSION = '3.5.0';
+export const APP_VERSION = '3.6.0';
 /** Shu versiyada «Nimalar yangilandi?» oynasi o'zi ochilmaydi (roʻyxat Sozlamalarda turadi). */
-export const QUIET_VERSION = '3.5.0';
+export const QUIET_VERSION = '3.6.0';
  
 export const CHANGELOG = [
+  {
+    version: '3.6.0',
+    items: [
+      '📅 Tarif roppa-rosa 1 oy: qaysi sanada olinsa, keyingi oyning oʻsha kuni tugaydi va xabar beriladi',
+      '🔄 Kompyuter ilovasi (1.6.0) endi oʻzini oʻzi yangilaydi, F5 ham ishlaydi',
+    ],
+  },
   {
     version: '3.5.0',
     items: [

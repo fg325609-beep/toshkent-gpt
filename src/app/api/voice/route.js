@@ -1,6 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import { auth } from '@/auth';
-import { getUserState, resolveEffectivePlan, getUsageWindow, recordUsage, incrementUsage } from '../_lib/user-plan';
+import { getUserState, resolveEffectivePlan, getUsageWindow, recordUsage, incrementUsage, expiredNote } from '../_lib/user-plan';
 import { getUserProfile } from '../_lib/user-profile';
 import { buildSystemInstruction, withRetry, DEFAULT_MODEL } from '../_lib/ai-generation';
 import { speakLive } from '../_lib/voice';
@@ -113,9 +113,9 @@ export async function POST(req) {
     if (win.count >= usageLimit) {
       return Response.json(
         {
-          error: `"${plan.name}" limitiga (${usageLimit} xabar) yetdingiz.`,
+          error: `${expiredNote(effectivePlan)}"${plan.name}" limitiga (${usageLimit} xabar) yetdingiz.`,
           requiresUpgrade: plan.id !== 'promax',
-          suggestedPlan: plan.id === 'lite' ? 'pro' : plan.id === 'pro' ? 'max' : 'promax',
+          suggestedPlan: effectivePlan.expired?.id || (plan.id === 'lite' ? 'pro' : plan.id === 'pro' ? 'max' : 'promax'),
         },
         { status: 402 }
       );

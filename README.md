@@ -151,6 +151,12 @@ Payme (`/api/billing/payme`, Merchant API JSON-RPC) va Click (`/api/billing/clic
 - **Xarajat nazorati:** kesh (bir xil matn+ovoz — qayta pul toʻlanmaydi; Blob yoki Redis), matn uzunligi chegarasi, tarif boʻyicha kunlik limit (Lite 3 / Pro 20 / Max 40 / Ultra 80, admin oʻzgartiradi, foydalanuvchiga alohida limit), kunlik umumiy belgi chegarasi. Statistika: jami, bugun, foydalanuvchilar, belgilar, xatolar, taxminiy narx.
 - **Env:** `ELEVENLABS_API_KEY` (majburiy, faqat Vercel'da), `ELEVENLABS_VOICE_ID` (ixtiyoriy). Kalit hech qayerga (javob, log, mijoz kodi) chiqmaydi.
 
+### Ilova o'zini o'zi yangilaydi (v3.6.0, ilova 1.6.0)
+- `desktop/agent/updater.js` (`electron-updater`, MIT): yangi reliz orqa fonda yuklanadi (SHA-512 tekshiruvi, faqat oʻzgargan qismlar), oyna yopilganda, kompyuter yonganda yoki oyna yopiq va hech kim ishlamayotganda jim oʻrnatiladi. Ochiq oyna oʻzicha yopilmaydi: F5 yoki Ctrl+R bosilsa yoki yon paneldagi «Yangi versiya tayyor» bosilsa — soʻraladi. Ikki marta oʻrnatilmay qolgan versiyaga oʻzi qayta urinmaydi. Jurnal: `%APPDATA%\ToshkentGPT\yangilanish.log`.
+- **Qayerda:** Windows va Linux AppImage. Mac (Apple imzosi kerak) va `.deb` — yuklab olish sahifasi orqali. «Hamma uchun» (Program Files) oʻrnatilgan boʻlsa, faqat tugma bosilganda.
+- **Reliz:** `desktop.yml` GitHub relizga `latest.yml`, `latest-linux.yml` va `.blockmap` ni ham qoʻyadi (`desktop/scripts/release-yml.js` manzillarni teg bilan yozadi). Bu fayllarni oʻchirmang — ilovalar yangilanishni shulardan biladi.
+- Yangi versiya chiqarish avvalgidek: `desktop/package.json` dagi `version` ni oshirib push qilish. Test: `desktop/test/v16.mjs`.
+
 ### Ovozli yordamchi (v3.4.0–3.5.0, ilova 1.5.0)
 
 - **Ilova:** `desktop/agent/assistant.js` (boshqaruv), `assistant-core.js` (ism, vaqt va buyruqni tushunish), `namoz.js`, `reminders.js`, `calls-win.js`, `speech-model.js`; sahifalar — `desktop/assistant/` (`ear` — yashirin quloq, `orb` — ekran chetidagi sharcha va panel).
@@ -172,6 +178,9 @@ Payme (`/api/billing/payme`, Merchant API JSON-RPC) va Click (`/api/billing/clic
 - **Ruxsatlar oynasi** (`/desktop/sozlash`): birinchi ishga tushirishda ketma-ket — papkalar (AI faqat tanlangan papkalarda ishlaydi), bildirishnomalar, mikrofon, kompyuter kuchi (foiz, tezlik, qolgan vaqt), xotira. Ilova menyusi → «Ruxsatlar va lokal AI».
 - **Xavfsizlik:** har bir kompyuter alohida qurilma (`_lib/devices.js`, sessiya ichida `did`); Sozlamalar → Kompyuterlar'dan uzilsa sessiya darhol (≤ 1 daqiqa) bekor. (v3.1.0 dan oldin ulangan ilova sessiyalari roʻyxatda yoʻq — ularni «Hamma joydan chiqish» bekor qiladi.) Yangi kompyuter ulansa yoki email+parol bilan kirilsa — egasiga push + Telegram xabar. «Hamma joydan chiqish» (`_lib/session-epoch.js`). Parolni taxmin qilish: bir email'ga 15 daqiqada 8 ta xato → 15 daqiqa qulf (`_lib/login-guard.js`).
 - **Yuklab olish sahifasi:** bosilganda jonli yoʻriqnoma ochiladi. Brauzerdagi aniq foizni GitHub boshqa saytga bermaydi (CORS), shuning uchun u brauzerning oʻz yuklab olishlar belgisida koʻrinadi; ilova ichidagi yuklab olishlar haqiqiy foiz bilan.
+
+### Tarif muddati (v3.6.0)
+Tarif **roppa-rosa 1 oy**: 1-yanvar 14:30 da olinsa — 1-fevral 14:30 da oʻzi uziladi (`src/lib/plan-date.js`, Toshkent vaqti; 31-yanvar → 28-fevral → 31-mart). Uzilgach hamma tarif bir xil — bepul Lite'ga oʻtadi (`resolveEffectivePlan` → `expired`), bepul sinovga tushmaydi va qayta sinov berilmaydi (`trialAvailable`; faqat bonus kunlari tugaganlarga beriladi). Foydalanuvchiga: sayt va ilovada «Tarifingiz tugadi» oynasi (`components/PlanWatch.jsx`, oʻsha daqiqada), bir kun oldin va tugagan kuni push + Telegram (`_lib/plan-notify.js`, kunlik cron).
 
 ### Tariflar va oʻtish (v3.0.0)
 Pro — 100 000, Max — 150 000, **Ultra** (avvalgi «Pro Max», ichki id `promax` oʻzgarmagan) — 200 000 soʻm/oy. Yuqoriroq tarif sotib olinsa — eski tarif oʻchadi, yangisi **bugundan 1 oy** (`planPurchaseEffect`, `_lib/user-plan.js`). Xuddi shu tarif — muddat uzayadi. Pastroq tarif — faol yuqori tarif tugaguncha Payme/Click/Stars'da bloklanadi; karta + chek orqali kelsa — tasdiqlanganda pullik qiymatiga mos kun qoʻshiladi.

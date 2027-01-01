@@ -25,6 +25,7 @@ const { createLocalAI } = require('./agent/localai');
 const { createMemory } = require('./agent/memory');
 const { isInside } = require('./agent/safety');
 const { createAssistant } = require('./agent/assistant');
+const { createUpdater, canSelfUpdate, needsAdmin } = require('./agent/updater');
 
 const PROD_SITE = 'https://www.toshkentgpt.uz';
 const IS_DEV = !app.isPackaged;
@@ -543,7 +544,8 @@ function updateTray(s) {
     tray = null;
     return;
   }
-  const key = [s.cfg.name, s.quietUntil > 0].join('|');
+  const ready = updater?.status().state === 'ready' ? updater.status().version : '';
+  const key = [s.cfg.name, s.quietUntil > 0, s.focus?.left || 0, ready].join('|');
   if (tray && tray.tgKey === key) return;
   try {
     if (!tray) {
@@ -562,6 +564,7 @@ function updateTray(s) {
         s.quietUntil ? { label: 'Jim rejimni tugatish', click: () => assistant.toggleQuiet(0) } : { label: 'Bir soat jim tursin', click: () => assistant.toggleQuiet(60) },
         { type: 'separator' },
         { label: 'ToshkentGPT oynasi', click: () => showMain() },
+        ...(ready ? [{ label: `Yangi versiyani oʻrnatish (${ready})`, click: () => updater.install({ hidden: !mainVisible() }) }] : []),
         { label: 'Butunlay chiqish', click: () => app.quit() },
       ])
     );
@@ -720,7 +723,7 @@ function buildMenu() {
         { label: 'Ovozli yordamchi', click: () => assistant?.openPanel('start') },
         { label: 'Ruxsatlar va lokal AI', accelerator: 'CmdOrCtrl+,', click: go('/desktop/sozlash?qayta=1') },
         { type: 'separator' },
-        { role: 'reload', label: 'Yangilash' },
+        { label: 'Yangilash', accelerator: 'CmdOrCtrl+R', click: () => refresh() },
         { role: 'resetZoom', label: 'Asl oʻlcham' },
         { role: 'zoomIn', label: 'Kattalashtirish' },
         { role: 'zoomOut', label: 'Kichiklashtirish' },
@@ -780,6 +783,13 @@ function createWindow(pathname = '') {
   wc.on('will-redirect', (event, url, isInPlace, isMainFrame) => {
     if (isMainFrame) guardNavigation(event, url);
   });
+  // v1.6.0: brauzerdagidek F5 — sahifa ham, ilovaning yangi versiyasi ham tekshiriladi.
+  wc.on('before-input-event', (event, input) => {
+    if (input.type === 'keyDown' && input.key === 'F5' && !input.isAutoRepeat && !input.alt && !input.meta) {
+      event.preventDefault();
+      refresh();
+    }
+  });
   wc.setWindowOpenHandler(({ url }) => {
     let u;
     try {
@@ -806,6 +816,7 @@ function createWindow(pathname = '') {
   wc.on('render-process-gone', () => setTimeout(() => mainWindow && !mainWindow.isDestroyed() && mainWindow.reload(), 800));
 
   mainWindow.once('ready-to-show', () => mainWindow?.show());
+  updater?.windowOpened();
   const saveBounds = () => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
     const maximized = mainWindow.isMaximized();
@@ -821,6 +832,7 @@ function createWindow(pathname = '') {
     } catch {}
     // Yordamchi yoqilgan bo'lsa ilova yashirin ishlab turadi; aks holda oyna bilan birga yopiladi.
     if (process.platform !== 'darwin' && !assistant?.isOn()) app.quit();
+    else updater?.windowClosed();
   });
 
   // v1.1.0: birinchi ishga tushirishda — ruxsatlar va lokal AI oynasi (ketma-ket qadamlar).
@@ -835,7 +847,87 @@ function newer(a, b) {
   return false;
 }
 
+/** v1.6.0: ilovaning o'zini yangilash (agent/updater.js). */
+let updater = null;
+const mainVisible = () => Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && !mainWindow.isMinimized());
+function setupUpdater() {
+  const supported = !IS_TEST && canSelfUpdate({ platform: process.platform, isPackaged: app.isPackaged, appImage: process.env.APPIMAGE });
+  let autoUpdater = null;
+  if (supported) {
+    try {
+      ({ autoUpdater } = require('electron-updater'));
+    } catch {}
+  }
+  updater = createUpdater({
+    autoUpdater,
+    supported: Boolean(autoUpdater),
+    version: app.getVersion(),
+    platform: process.platform,
+    quietStart: QUIET_START,
+    needsAdmin: needsAdmin({ platform: process.platform, execPath: process.execPath, env: process.env }),
+    load: () => getSettings().yangilanish || {},
+    save: (patch) => saveSettings({ yangilanish: { ...(getSettings().yangilanish || {}), ...patch } }),
+    isVisible: mainVisible,
+    isBusy: () => workerTasks.size > 0 || Boolean(runner?.isBusy?.()) || Boolean(localAI?.isBusy?.()) || Boolean(assistant?.isActive?.()),
+    idleSec: () => powerMonitor.getSystemIdleTime(),
+    page: () => {
+      try {
+        const u = new URL(mainWindow.webContents.getURL());
+        return u.origin === SITE_ORIGIN ? u.pathname + u.search : '';
+      } catch {
+        return '';
+      }
+    },
+    onChange: (s) => {
+      sendToWindow('tg:update', s);
+      if (assistant && ['ready', 'installing'].includes(s.state)) updateTray(assistant.snapshot());
+    },
+    log: (line) => {
+      try {
+        const f = path.join(app.getPath('userData'), 'yangilanish.log');
+        if (fs.existsSync(f) && fs.statSync(f).size > 100000) fs.rmSync(f);
+        fs.appendFileSync(f, `${new Date().toISOString()} ${app.getVersion()} ${line}\n`);
+      } catch {}
+    },
+  });
+}
+
+async function offerInstall() {
+  const { version, needsAdmin: admin } = updater.status();
+  const r = await dialog.showMessageBox(mainWindow, {
+    type: 'info', message: `Yangi versiya tayyor: ${version}`,
+    detail: `Ilova yopilib, yangilanadi va oʻzi qayta ochiladi. Bir daqiqacha vaqt oladi.${admin ? ' Windows ruxsat soʻrasa, «Ha» deng.' : ''}`,
+    buttons: ['Hozir yangilash', 'Keyinroq'], defaultId: 0, cancelId: 1,
+  });
+  if (r.response === 0) updater.install();
+}
+
+/** F5 yoki Ctrl+R: sahifa yangilanadi; ilovaning yangi versiyasi tayyor bo'lsa — taklif qilinadi. */
+function refresh() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (updater?.status().state === 'ready') {
+    offerInstall();
+    return;
+  }
+  mainWindow.webContents.reload();
+  updater?.check();
+}
+
+handle('tg:update:get', async () => updater?.status() || { state: 'off' });
+handle('tg:update:install', async () => ({ ok: Boolean(updater?.install()) }));
+
 async function checkForUpdate(manual = false) {
+  // O'zi yangilanadigan tizimlarda jimgina tekshirish updater'ning ishi.
+  if (updater?.status().state !== 'off') {
+    if (!manual) return;
+    const s = await updater.check();
+    if (s.state === 'ready') return void (await offerInstall());
+    if (['downloading', 'installing'].includes(s.state)) {
+      await dialog.showMessageBox(mainWindow, { type: 'info', message: `Yangi versiya yuklanyapti: ${s.version}`, detail: `${s.percent}% tayyor. Yuklab boʻlgach, oynani yopsangiz oʻzi yangilanadi yoki F5 ni bosing.`, buttons: ['Yaxshi'] });
+      return;
+    }
+    if (!s.error) return void (await dialog.showMessageBox(mainWindow, { type: 'info', message: 'Sizda eng yangi versiya', detail: `ToshkentGPT ${app.getVersion()}`, buttons: ['Yaxshi'] }));
+  }
   try {
     const res = await net.fetch(`${SITE}/api/desktop/latest`, { cache: 'no-store' });
     const j = await res.json();
@@ -845,7 +937,7 @@ async function checkForUpdate(manual = false) {
         if (r.response === 0) openExternalSafe(`${SITE}/yuklab-olish`);
       } else {
         // v1.3.0: ekran chetida xabar chiqarmaymiz — yangi versiya borligi saytning o'zida ko'rinadi.
-        sendToWindow('tg:update', { version: String(j.version).slice(0, 20) });
+        sendToWindow('tg:update', { state: 'manual', version: String(j.version).slice(0, 20) });
       }
     } else if (manual) {
       await dialog.showMessageBox(mainWindow, { type: 'info', message: 'Sizda eng yangi versiya', detail: `ToshkentGPT ${app.getVersion()}`, buttons: ['Yaxshi'] });
@@ -869,12 +961,15 @@ if (GOT_LOCK) {
   app.whenReady().then(() => {
     setupSession();
     setupAssistant();
+    setupUpdater();
     buildMenu();
-    const hidden = (QUIET_START || (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin)) && assistant.isOn();
-    if (!hidden) createWindow();
+    const back = updater.resume(); // yangilanishdan keyin: qanday turgan bo'lsa, shunday ochiladi
+    const hidden = (QUIET_START || back?.hidden || (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin)) && assistant.isOn();
+    if (!hidden) createWindow(back?.page || '');
     // Birinchi ruxsatlar oynasi hali tugamagan bo'lsa — yordamchi taklifi o'sha yerda, ustma-ust chiqmasin.
     assistant.init({ invite: getSettings().onboarded === ONBOARD_VERSION });
     if (!IS_TEST) setTimeout(() => checkForUpdate(false), 15000);
+    updater.start();
     app.on('activate', () => {
       if (!mainWindow) createWindow();
     });
@@ -887,6 +982,7 @@ if (GOT_LOCK) {
   // Lokal AI jarayonlari ilova bilan birga yopiladi.
   app.on('before-quit', () => {
     quitting = true;
+    updater?.stop();
     try {
       assistant?.shutdown();
       tray?.destroy();

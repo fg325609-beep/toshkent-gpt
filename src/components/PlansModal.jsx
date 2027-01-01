@@ -18,6 +18,8 @@ export default function PlansModal({
   view,
   currentPlanId,
   paid = null,
+  expired = null,
+  trialAvailable = true,
   paymentPlanId,
   trialEndInfo,
   trialStarting,
@@ -63,6 +65,8 @@ export default function PlansModal({
                   onStartTrial={onStartTrial}
                   onOpenUpgrade={onOpenUpgrade}
                   paid={paid}
+                  expired={expired}
+                  trialAvailable={trialAvailable}
                 />
               ))}
             </div>

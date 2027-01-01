@@ -14,6 +14,7 @@ import { prepareAttachment, toApiAttachment } from '@/lib/upload';
 import { classifyFile } from '@/lib/upload-limits';
 import { showToast } from '@/lib/toast';
 import { APP_VERSION, CHANGELOG, QUIET_VERSION } from '@/lib/version';
+import { loadPlan, onPlan } from '@/lib/plan-info';
 import { CODE_PLANS } from '@/lib/code-studio';
 import { isPushSupported, subscribeToPush, getCurrentPushSubscription } from '@/lib/push';
  
@@ -267,12 +268,7 @@ function ToshkentGPT({ user }) {
  
     // Joriy tarif/limit holatini ham darhol olib kelamiz — shunda
     // pastdagi progress-chiziq birinchi xabar yuborilishidan oldin ham ko'rinadi.
-    fetch('/api/plan')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((plan) => {
-        if (plan) setPlanInfo(plan);
-      })
-      .catch(() => {});
+    loadPlan().then((plan) => plan && setPlanInfo(plan));
  
     // Telefonda "Ulashish → ToshkentGPT" (PWA share_target) orqali kelgan matn/havola
     // yozish qatoriga tushadi — foydalanuvchi faqat "yuborish"ni bosadi.
@@ -310,6 +306,9 @@ function ToshkentGPT({ user }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userEmail]);
  
+  // v3.6.0: tarif tugasa yoki uzaytirilsa (PlanWatch) — shu sahifadagi holat ham yangilanadi.
+  useEffect(() => onPlan((p) => setPlanInfo((prev) => ({ ...prev, ...p }))), []);
+
   // --- Yangilanish bo'lganda ("Nimalar yangilandi?") — FAQAT eski
   // foydalanuvchilarga, yangi ro'yxatdan o'tganlar allaqachon tanishuv
   // jarayonidan o'tayotgani uchun ularga ortiqcha. ---
@@ -865,7 +864,8 @@ function ToshkentGPT({ user }) {
     if (evt.interactionId) {
       setSession((prev) => ({ ...prev, lastInteractionId: evt.interactionId }));
     }
-    if (evt.plan) setPlanInfo(evt.plan);
+    // Javobdagi holatda muddat maydonlari yo'q — avvalgisi saqlanadi.
+    if (evt.plan) setPlanInfo((prev) => ({ ...prev, ...evt.plan }));
     if (final) maybeAutoTitle(finalText, finalContent);
     if (evt.facts && Object.keys(evt.facts).length) {
       setProfile((prev) => {
@@ -1847,6 +1847,8 @@ function ToshkentGPT({ user }) {
         view={plansView}
         currentPlanId={planInfo?.id}
         paid={planInfo ? { id: planInfo.paidPlan, expiresAt: planInfo.expiresAt } : null}
+        expired={planInfo?.expired || null}
+        trialAvailable={planInfo?.trialAvailable !== false}
         paymentPlanId={paymentPlanId}
         trialEndInfo={trialEndInfo}
         trialStarting={trialStarting}

@@ -643,7 +643,7 @@ function createToolRunner({ app, shell, screen, Notification, approver, getSetti
     screenCtl?.shutdown();
   }
 
-  return { run, cancel, cancelAll, shutdown, agents, ensureWorkspace, toolNames: Object.keys(tools), auditFile };
+  return { run, cancel, cancelAll, isBusy: () => running.size > 0, shutdown, agents, ensureWorkspace, toolNames: Object.keys(tools), auditFile };
 }
 
 module.exports = { createToolRunner, SETTINGS_PAGES };

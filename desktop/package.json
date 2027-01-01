@@ -1,7 +1,7 @@
 {
   "name": "toshkentgpt-desktop",
   "productName": "ToshkentGPT",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "ToshkentGPT — kompyuter ilovasi: Chat, Code va kompyuter yordamchisi (har bir amal ruxsat bilan)",
   "main": "main.js",
   "desktopName": "toshkentgpt.desktop",
@@ -15,13 +15,14 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "test": "node test/unit.mjs && node test/v11.mjs && node test/v13.mjs && node test/v14.mjs && node test/v141.mjs && node test/v15.mjs",
+    "test": "node test/unit.mjs && node test/v11.mjs && node test/v13.mjs && node test/v14.mjs && node test/v141.mjs && node test/v15.mjs && node test/v16.mjs",
     "dist": "electron-builder --publish never",
     "dist:win": "electron-builder --win nsis --x64 --publish never",
     "dist:mac": "electron-builder --mac dmg --arm64 --x64 --publish never",
     "dist:linux": "electron-builder --linux AppImage deb --x64 --publish never"
   },
   "dependencies": {
+    "electron-updater": "6.8.11",
     "vosk-browser": "0.0.8"
   },
   "devDependencies": {
@@ -68,7 +69,12 @@
       "enableNodeCliInspectArguments": false,
       "onlyLoadAppFromAsar": true
     },
-    "publish": null,
+    "publish": {
+      "provider": "generic",
+      "url": "https://github.com/fg325609-beep/toshkent-gpt/releases/latest/download",
+      "channel": "latest",
+      "useMultipleRangeRequest": false
+    },
     "win": {
       "target": [
         {

@@ -1,5 +1,5 @@
 import { auth } from '@/auth';
-import { getUserState, setTrialPlan } from '../_lib/user-plan';
+import { getUserState, setTrialPlan, trialAvailable } from '../_lib/user-plan';
 import { PLANS } from '../../plans';
 
 export async function POST(req) {
@@ -21,8 +21,13 @@ export async function POST(req) {
     return Response.json({ error: 'Sizda allaqachon faol tarif bor' }, { status: 400 });
   }
 
-  // Faqat "qaysi tarifni sinab ko'rmoqchi" degan belgini o'zgartiramiz — to'lov
-  // muddati (planExpiresAt) va foydalanish sanog'iga tegmaymiz.
+  // v3.6.0: tarif olgan va muddati tugagan odam bepul sinov bilan davom ettira olmaydi — uzaytiradi yoki Lite'da qoladi.
+  if (!trialAvailable(state)) {
+    return Response.json({ error: 'Bepul sinov faqat tarif olmaganlar uchun. Tarifingizni uzaytirishingiz mumkin.' }, { status: 400 });
+  }
+
+  // Faqat "qaysi tarifni sinab ko'rmoqchi" degan belgini o'zgartiramiz —
+  // foydalanish sanog'iga tegmaymiz.
   await setTrialPlan(email, plan);
 
   return Response.json({ ok: true });

@@ -15,6 +15,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Check, Copy, Sparkles, Zap, Crown, Flame, CreditCard, ChevronDown, ShieldCheck, Loader2, PartyPopper, XCircle, ImageUp, Star, Send } from 'lucide-react';
 import { PLANS, PAYMENT_CARD, purchaseCheck } from '@/app/plans';
+import { uzClock, uzDay } from '@/lib/plan-date';
 import { showToast } from '@/lib/toast';
 import BrandMark from '@/components/BrandMark';
 import { imageToJpegDataUrl } from '@/lib/media-prep';
@@ -30,7 +31,7 @@ const TIER_GLOW = { lite: 'teal', pro: 'teal', max: 'violet', promax: 'gold' };
 
 // v3.0.0: paid = { id, expiresAt } — hozir faol pullik tarif (/api/plan → paidPlan, expiresAt).
 // Yuqoriroq tarif → "o'tish" (eskisi o'chadi), xuddi shu → "uzaytirish", pastrog'i → to'silgan.
-export function PlanCard({ id, isCurrent, isFreeTier, trialStarting, onStartTrial, onOpenUpgrade, popular, index = 0, paid = null }) {
+export function PlanCard({ id, isCurrent, isFreeTier, trialStarting, onStartTrial, onOpenUpgrade, popular, index = 0, paid = null, expired = null, trialAvailable = true }) {
   const plan = PLANS[id];
   const [revealRef, shown] = useReveal();
   const buy = plan.paid ? purchaseCheck(paid, id) : null;
@@ -88,6 +89,11 @@ export function PlanCard({ id, isCurrent, isFreeTier, trialStarting, onStartTria
             <span className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--tg-hover-strong)] text-[13px] font-semibold text-[var(--tg-text-2)]">
               <Check size={15} /> Joriy tarifingiz
             </span>
+            {buy?.action === 'renew' && paid?.expiresAt && (
+              <p className="text-center text-[11.5px] leading-snug text-[var(--tg-text-3)]" data-testid={`until-${id}`}>
+                {uzDay(paid.expiresAt)}, soat {uzClock(paid.expiresAt)} gacha
+              </p>
+            )}
             {buy?.action === 'renew' && (
               <button type="button" onClick={() => onOpenUpgrade(id)} className="tg-btn tg-btn-ghost h-9 w-full text-[12.5px]" data-testid={`renew-${id}`}>
                 <span>+1 oyga uzaytirish</span>
@@ -101,14 +107,19 @@ export function PlanCard({ id, isCurrent, isFreeTier, trialStarting, onStartTria
         ) : plan.paid ? (
           <>
             <button type="button" onClick={() => onOpenUpgrade(id)} className="tg-btn tg-btn-primary h-11 w-full text-[14px]">
-              <span className="relative">{buy?.action === 'upgrade' ? `${plan.name}ga oʻtish` : `${plan.name} tarifini olish`}</span>
+              <span className="relative">{buy?.action === 'upgrade' ? `${plan.name}ga oʻtish` : expired?.id === id ? `${plan.name} tarifini uzaytirish` : `${plan.name} tarifini olish`}</span>
             </button>
+            {expired?.id === id && (
+              <p className="text-center text-[11.5px] leading-snug text-[var(--tg-text-3)]" data-testid={`ended-${id}`}>
+                Muddati {uzDay(expired.at)} kuni tugagan
+              </p>
+            )}
             {buy?.action === 'upgrade' && (
               <p className="text-center text-[11.5px] leading-snug text-[var(--tg-text-3)]">
                 Hozirgi {PLANS[buy.from]?.name} oʻrniga beriladi — bugundan 1 oyga
               </p>
             )}
-            {plan.trial && isFreeTier && (
+            {plan.trial && isFreeTier && trialAvailable && (
               <button
                 type="button"
                 onClick={() => onStartTrial(id)}

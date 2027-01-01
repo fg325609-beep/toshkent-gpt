@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { CircleHelp, CreditCard, Laptop, MonitorDown, PanelLeftClose, Plug, Plus, RefreshCw, Search, Settings, Trash2, X } from 'lucide-react';
+import { CircleHelp, CreditCard, Laptop, MonitorDown, PanelLeftClose, Plug, Plus, Search, Settings, Trash2, X } from 'lucide-react';
+import AppUpdate from '@/components/desktop/AppUpdate';
 import BrandMark, { BrandWordmark } from '@/components/BrandMark';
 
 // ============================================================
@@ -17,7 +18,7 @@ function group(iso) {
   return t >= today ? 'Bugun' : t >= today - 86400000 ? 'Kecha' : t >= today - 6 * 86400000 ? 'Oxirgi 7 kun' : 'Avvalgi';
 }
 
-export default function CodeRail({ open, railOpen, chats, activeId, running, access, desktop, updateTo, services, onClose, onCollapse, onNew, onOpen, onDelete, onComputer }) {
+export default function CodeRail({ open, railOpen, chats, activeId, running, access, desktop, services, onClose, onCollapse, onNew, onOpen, onDelete, onComputer }) {
   const [q, setQ] = useState('');
   const [ask, setAsk] = useState(''); // o'chirishni tasdiqlash kutilayotgan vazifa
   const groups = useMemo(() => {
@@ -120,11 +121,7 @@ export default function CodeRail({ open, railOpen, chats, activeId, running, acc
             <MonitorDown size={15} className="text-[var(--tg-gold-hi)]" /> Kompyuterga yuklab olish
           </Link>
         )}
-        {desktop && updateTo && (
-          <Link href="/yuklab-olish" className={nav} data-testid="rail-update">
-            <RefreshCw size={15} className="text-[var(--tg-gold)]" /> Ilovani yangilash ({updateTo})
-          </Link>
-        )}
+        {desktop && <AppUpdate className={nav} />}
         {services && (
           <Link href="/xizmatlar" className={nav} data-testid="rail-services">
             <Plug size={15} /> Ulangan xizmatlar

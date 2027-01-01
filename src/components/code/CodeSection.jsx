@@ -110,5 +110,5 @@ export default function CodeSection({ release, urls }) {
       />
     );
   }
-  return <CodeChat user={session.user} access={access} desktop={desktop} latestApp={release?.version || ''} onUsage={refresh} />;
+  return <CodeChat user={session.user} access={access} desktop={desktop} onUsage={refresh} />;
 }

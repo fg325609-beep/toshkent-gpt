@@ -38,6 +38,8 @@ import { showToast } from '@/lib/toast';
 import { isPushSupported, subscribeToPush, getCurrentPushSubscription } from '@/lib/push';
 import { APP_VERSION } from '@/lib/version';
 import { PLANS } from '@/app/plans';
+import { loadPlan } from '@/lib/plan-info';
+import { untilText, uzDay } from '@/lib/plan-date';
 import { storageKey, loadJSON } from '@/lib/storage';
 import { PageShell, Section, Row, Toggle, Segmented, Card, Badge, PageLoader } from '@/components/ui/kit';
 import DevicesSection from '@/components/settings/DevicesSection';
@@ -76,10 +78,7 @@ export default function SozlamalarPage() {
       .then((r) => r.json())
       .then(setProfile)
       .catch(() => setProfile({}));
-    fetch('/api/plan')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((p) => p?.id && setPlan(p))
-      .catch(() => {});
+    loadPlan().then((p) => p?.id && setPlan(p));
     if (isPushSupported()) {
       getCurrentPushSubscription().then((sub) => setPushEnabled(Boolean(sub)));
     }
@@ -260,6 +259,12 @@ export default function SozlamalarPage() {
               </Badge>
             </div>
             <p className="truncate text-[12.5px] text-[var(--tg-text-3)]">{user?.email}</p>
+            {plan?.paidPlan === planId && plan?.expiresAt && (
+              <p className="mt-0.5 text-[12px] text-[var(--tg-text-3)]" data-testid="plan-until">{untilText(plan.expiresAt)}</p>
+            )}
+            {plan?.expired && (
+              <p className="mt-0.5 text-[12px] text-[var(--tg-text-3)]">{plan.expired.name} tarifi {uzDay(plan.expired.at)} kuni tugagan</p>
+            )}
           </div>
         </div>
 

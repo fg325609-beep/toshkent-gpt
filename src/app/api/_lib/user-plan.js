@@ -1,6 +1,7 @@
 
 import { getRedis } from './redis';
 import { PLANS, purchaseCheck } from '../../plans';
+import { addMonths, dayOf, uzDay } from '@/lib/plan-date';
  
 function todayKey() {
   // Server vaqti bo'yicha kunlik limit sanog'i (YYYY-MM-DD).
@@ -98,9 +99,9 @@ async function updatePlanFields(email, mutate) {
   return { ...state, ...patch };
 }
 
-/** Bepul sinovni boshlash: faqat "qaysi tarif" belgisi o'zgaradi. */
+/** Bepul sinovni boshlash (ruxsatini trialAvailable tekshiradi). Eski bonus kunlarning muddati olib tashlanadi. */
 export async function setTrialPlan(email, planId) {
-  return updatePlanFields(email, () => ({ plan: planId }));
+  return updatePlanFields(email, () => ({ plan: planId, planExpiresAt: null }));
 }
  
 // Foydalanuvchining HOZIRGI foydalanish oynasi holatini hisoblaydi.
@@ -150,6 +151,7 @@ export function recordUsage(state, cooldownHours) {
 // rejimda (active / trial / downgraded) ekanini aniqlaydi.
 //  - lite: doim faol (bepul, kunlik limit bilan)
 //  - pro/max/promax: agar to'lov muddati (planExpiresAt) o'tmagan bo'lsa -> "active" (to'liq kunlik limit)
+//  - muddati tugagan bo'lsa (v3.6.0) -> o'sha zahoti bepul Lite, "expired" belgisi bilan; bepul sinovga ham tushmaydi
 //  - pro (to'lovsiz, plan.trial bor): trial.limit gacha -> "trial" rejimida faol (cooldown oynasi bilan)
 //  - aks holda -> Lite'ga tushadi, "downgraded" belgisi va qachon ochilishi (unlockAt) bilan
 export function resolveEffectivePlan(state) {
@@ -165,6 +167,12 @@ export function resolveEffectivePlan(state) {
   }
  
   const plan = PLANS[state.plan];
+
+  // v3.6.0: 1 oy (yoki bonus kunlar) tugadi. Ilgari Pro bepul sinovga (3 soatda 10 ta — to'langanidan ham ko'p),
+  // Max va Ultra esa umuman yozib bo'lmaydigan holatga tushib qolardi. Endi hammasi bir xil: bepul Lite.
+  if (state.planExpiresAt) {
+    return { plan: PLANS.lite, mode: 'active', expired: { id: plan.id, name: plan.name, at: state.planExpiresAt } };
+  }
  
   if (plan?.trial) {
     const win = getUsageWindow(state, plan.trial.cooldownHours);
@@ -181,6 +189,18 @@ export function resolveEffectivePlan(state) {
 export function activePaidPlan(state) {
   const active = state?.plan && PLANS[state.plan]?.paid && state.planExpiresAt && new Date(state.planExpiresAt).getTime() > Date.now();
   return active ? { id: state.plan, expiresAt: state.planExpiresAt } : { id: 'lite', expiresAt: null };
+}
+
+/** Bepul sinovni boshlasa bo'ladimi: tarif sotib olib, muddati tugagan odamga qayta sinov berilmaydi. */
+export function trialAvailable(state) {
+  if (activePaidPlan(state).id !== 'lite') return false;
+  return !state?.planExpiresAt || state.planSource === 'bonus';
+}
+
+/** Muddat tugagani haqida bitta gap (limit xabarlari oldiga qo'yiladi) yoki bo'sh satr. */
+export function expiredNote(effective) {
+  const e = effective?.expired;
+  return e ? `${e.name} tarifingizning muddati ${uzDay(e.at)} kuni tugadi, hozir bepul Lite tarifidasiz. ` : '';
 }
 
 /** v3.0.0: to'lovdan OLDIN tekshirish — pastroq tarifni yuqorisi faol turganda sotib bo'lmaydi. */
@@ -202,9 +222,9 @@ export function planPurchaseEffect(state, planId, months = 1, now = new Date()) 
   const cur = activePaidPlan(state).id;
   const check = purchaseCheck(activePaidPlan(state), planId);
   if (check.action === 'renew') {
-    const base = new Date(state.planExpiresAt);
-    base.setMonth(base.getMonth() + months);
-    return { action: 'renew', plan: planId, planExpiresAt: base.toISOString() };
+    // Har oy bir xil sana: 31-yanvarda olgan odamniki 28-fevral, keyin yana 31-mart.
+    const day = state.planDay || dayOf(state.planExpiresAt);
+    return { action: 'renew', plan: planId, planExpiresAt: addMonths(state.planExpiresAt, months, day), planDay: day };
   }
   if (check.action === 'blocked' && cur !== 'lite') {
     const days = Math.max(1, Math.round((30 * months * PLANS[planId].priceAmount) / PLANS[cur].priceAmount));
@@ -212,16 +232,14 @@ export function planPurchaseEffect(state, planId, months = 1, now = new Date()) 
     base.setDate(base.getDate() + days);
     return { action: 'credit', plan: cur, planExpiresAt: base.toISOString(), creditedDays: days, paidFor: planId };
   }
-  const base = new Date(now);
-  base.setMonth(base.getMonth() + months);
-  return { action: check.action === 'upgrade' ? 'upgrade' : 'new', plan: planId, planExpiresAt: base.toISOString(), replaced: check.action === 'upgrade' ? cur : undefined };
+  return { action: check.action === 'upgrade' ? 'upgrade' : 'new', plan: planId, planExpiresAt: addMonths(now, months), planDay: dayOf(now), replaced: check.action === 'upgrade' ? cur : undefined };
 }
 
 export async function setUserPlan(email, planId, months = 1) {
   let effect = null;
   await updatePlanFields(email, (state) => {
     effect = planPurchaseEffect(state, planId, months);
-    return { plan: effect.plan, planExpiresAt: effect.planExpiresAt };
+    return { plan: effect.plan, planExpiresAt: effect.planExpiresAt, planDay: effect.planDay || null, planSource: 'paid' };
   });
   return effect;
 }
@@ -231,10 +249,9 @@ export async function setUserPlan(email, planId, months = 1) {
 export async function revokePlanMonths(email, planId, months = 1) {
   return updatePlanFields(email, (state) => {
     if (state.plan !== planId || !state.planExpiresAt) return null;
-    const end = new Date(state.planExpiresAt);
-    end.setMonth(end.getMonth() - months);
-    if (end.getTime() <= Date.now()) return { plan: 'lite', planExpiresAt: null };
-    return { planExpiresAt: end.toISOString() };
+    const end = addMonths(state.planExpiresAt, -months, state.planDay);
+    if (new Date(end).getTime() <= Date.now()) return { plan: 'lite', planExpiresAt: null };
+    return { planExpiresAt: end };
   });
 }
 
@@ -251,7 +268,9 @@ export async function grantBonusDays(email, planId, days) {
     if (!shouldUpgrade) return null;
     const base = active ? new Date(state.planExpiresAt) : now;
     base.setDate(base.getDate() + days);
-    return { plan: planId, planExpiresAt: base.toISOString() };
+    // Hech qachon to'lamagan bo'lsa — bonus tugagach bepul sinovni yana boshlashi mumkin.
+    const everPaid = state.planExpiresAt && state.planSource !== 'bonus';
+    return { plan: planId, planExpiresAt: base.toISOString(), planDay: null, planSource: everPaid ? 'paid' : 'bonus' };
   });
 }
  

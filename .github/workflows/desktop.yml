@@ -70,6 +70,9 @@ jobs:
             desktop/dist/ToshkentGPT-mac-*.dmg
             desktop/dist/ToshkentGPT-linux-*.AppImage
             desktop/dist/ToshkentGPT-linux-*.deb
+            desktop/dist/ToshkentGPT-Setup.exe.blockmap
+            desktop/dist/latest.yml
+            desktop/dist/latest-linux.yml
 
   release:
     name: Releases'ga qo'yish
@@ -92,6 +95,9 @@ jobs:
           TAG="desktop-v$VERSION"
           ls -la out
           test -f out/ToshkentGPT-Setup.exe || { echo "::error::Windows fayli yig'ilmagan"; exit 1; }
+          # v1.6.0: ilovalar o'zini shu fayllar orqali yangilaydi
+          test -f out/latest.yml || echo "::warning::latest.yml yo'q: Windows ilovalari bu versiyaga o'zi yangilanmaydi"
+          node desktop/scripts/release-yml.js out "$GITHUB_REPOSITORY" "$TAG"
           NOTES="ToshkentGPT kompyuter ilovasi $VERSION. Yuklab olish: https://www.toshkentgpt.uz/yuklab-olish"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" out/* --clobber

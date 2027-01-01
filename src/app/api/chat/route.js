@@ -2,7 +2,7 @@ import { GoogleGenAI } from '@google/genai';
 import { after } from 'next/server';
 import { extractText, getDocumentProxy } from 'unpdf';
 import { auth } from '@/auth';
-import { getUserState, resolveEffectivePlan, getUsageWindow, recordUsage, incrementUsage } from '../_lib/user-plan';
+import { getUserState, resolveEffectivePlan, getUsageWindow, recordUsage, incrementUsage, expiredNote } from '../_lib/user-plan';
 import { getUserProfile, mergeUserProfile } from '../_lib/user-profile';
 import { touchUser } from '../_lib/admin';
 import { isUserBlocked, containsProfanity, recordViolation } from '../_lib/moderation';
@@ -309,9 +309,11 @@ async function handleChatRequest(req) {
       const unlockLabel = win.unlockAt ? ` Soat ${formatTime(win.unlockAt)}da yana ishlata olasiz.` : ' Ertaga davom eting yoki tarifni oshiring.';
       return Response.json(
         {
-          response: `"${plan.name}"${mode === 'trial' ? ' bepul sinov' : ''} limitiga (${usageLimit} xabar) yetdingiz.${unlockLabel}`,
+          response: effectivePlan.expired
+            ? `${expiredNote(effectivePlan)}Bugungi ${usageLimit} ta bepul xabar tugadi. Davom etish uchun tarifni uzaytiring yoki ertaga yozing.`
+            : `"${plan.name}"${mode === 'trial' ? ' bepul sinov' : ''} limitiga (${usageLimit} xabar) yetdingiz.${unlockLabel}`,
           requiresUpgrade: plan.id !== 'promax',
-          suggestedPlan: plan.id === 'lite' ? 'pro' : plan.id === 'pro' ? 'max' : 'promax',
+          suggestedPlan: effectivePlan.expired?.id || (plan.id === 'lite' ? 'pro' : plan.id === 'pro' ? 'max' : 'promax'),
           unlockAt: win.unlockAt || null,
         },
         { status: 402 }
